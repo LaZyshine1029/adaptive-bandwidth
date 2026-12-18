@@ -40,10 +40,13 @@ func NewMemory() *Memory {
 	return &Memory{Sens: map[string]float64{}, Peak: map[string]float64{}}
 }
 
-// IsSensitive：沒見過的類型先當作重要（寧可誤保，不要誤砍）。
-func (m *Memory) IsSensitive(ty string) bool {
+// IsSensitive：被壓縮時卡住的比例 > 0.5 就優先；沒見過的類型先當作重要（寧可誤保，不要誤砍）。
+func (m *Memory) IsSensitive(ty string) bool { return m.SensitiveAt(ty, 0.5) }
+
+// SensitiveAt 同 IsSensitive，但門檻可調。
+func (m *Memory) SensitiveAt(ty string, threshold float64) bool {
 	s, ok := m.Sens[ty]
-	return !ok || s > 0.5
+	return !ok || s > threshold
 }
 
 // Update 用一次運作的觀察更新經驗庫（指數移動平均，rate = 0.3）。

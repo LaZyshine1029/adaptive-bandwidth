@@ -9,6 +9,7 @@ import "sort"
 //   PriorityFill - 全場：不可延遲（高優先）的設備先分，可延遲的拿剩下的（但有保底）
 //   WorkConserve - 即時借用（模擬 HTB）：先借給同組，再借給全場
 
+// 預設值（可用 Params 調整）
 const (
 	Floor      = 2.0  // 每台設備保底，不會被完全餓死
 	LightGroup = 20.0 // admission 時，總需求在這以下的「輕量組」先保
@@ -79,7 +80,7 @@ func GroupClip(inel, el []float64, groupOf []string, cap float64) ([]float64, []
 // Admit：容量真的不夠時，依登記順序（rank）把人「完整」服務，裝不下的再分剩下的。
 // rank 相同的設備（同一組）一起判斷：要嘛整組保住，要嘛整組降級。輕量組不論順序都先保。
 // 用 need（不含緩衝）判斷裝不裝得下；保住的組再從剩餘頻寬補到 want（含緩衝），最後剩的才給降級組。
-func Admit(need []float64, cap float64, rank []int, want []float64) []float64 {
+func Admit(need []float64, cap float64, rank []int, want []float64, light float64) []float64 {
 	n := len(need)
 	if want == nil {
 		want = need
@@ -102,7 +103,7 @@ func Admit(need []float64, cap float64, rank []int, want []float64) []float64 {
 		return s
 	}
 	sort.SliceStable(ranks, func(a, b int) bool {
-		ha, hb := total(ranks[a]) > LightGroup, total(ranks[b]) > LightGroup
+		ha, hb := total(ranks[a]) > light, total(ranks[b]) > light
 		if ha != hb {
 			return !ha
 		}
@@ -196,6 +197,8 @@ type FillOpts struct {
 	Rank      []int     // 登記順序；nil = 設備順序
 	Need      []float64 // 不含緩衝的需求（admission 判斷用）；nil = req
 	NoSpread  bool      // 不把剩餘頻寬平均分出去當緩衝
+	Floor     float64   // 低優先設備的保底
+	Light     float64   // admission 時小組優先的門檻
 }
 
 // PriorityFill：不可延遲（高優先）的設備先分，可延遲的拿剩下的，低優先也有保底。
@@ -222,7 +225,7 @@ func PriorityFill(req []float64, prio []bool, cap float64, o FillOpts) []float64
 	alloc := make([]float64, n)
 	reserve := 0.0 // 低優先的保底
 	for _, i := range lo {
-		reserve += min(Floor, req[i])
+		reserve += min(o.Floor, req[i])
 	}
 	reserve = min(reserve, cap)
 	if len(hi) > 0 {
@@ -232,7 +235,7 @@ func PriorityFill(req []float64, prio []bool, cap float64, o FillOpts) []float64
 			for k, i := range hi {
 				r[k] = rank[i]
 			}
-			part = Admit(pick(need, hi), cap-reserve, r, pick(req, hi))
+			part = Admit(pick(need, hi), cap-reserve, r, pick(req, hi), o.Light)
 		} else {
 			part = Waterfill(pick(req, hi), cap-reserve)
 		}

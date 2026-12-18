@@ -6,6 +6,8 @@ export const state = reactive({
   info: null, meta: null, error: "",
   scenario: "3_all_100", left: "htb", right: "evolve_adm",
   speed: 5, playing: false, t: -1, T: 600,
+  params: {}, // 目前套用的規則（介面上的單位）
+  showSettings: false,
   latest: [null, null], // 最新一秒的完整資料（每側）
 });
 // 時間序列：hist[side][t] = [累計卡住組秒, 這一秒卡住組數, 不能等用量, 全場用量]
@@ -17,6 +19,7 @@ let es = null;
 export async function init() {
   try {
     state.info = await (await fetch("/api/info")).json();
+    state.params = { ...state.info.defaults, ...loadParams() };
     restart();
   } catch {
     state.error = "連不到模擬伺服器：請先執行 go run ./cmd/abw-demo";
@@ -34,7 +37,7 @@ export function connect(from) {
   if (es) es.close();
   hist.value = hist.value.map(h => h.slice(0, from));
   events.value = events.value.filter(e => e.t <= from);
-  const q = new URLSearchParams({ scenario: state.scenario, left: state.left, right: state.right, from, speed: state.speed });
+  const q = new URLSearchParams({ scenario: state.scenario, left: state.left, right: state.right, from, speed: state.speed, ...state.params });
   es = new EventSource("/api/stream?" + q);
   state.playing = true;
   es.addEventListener("meta", e => {
@@ -100,3 +103,16 @@ export function groupState(sideTick, ids) {
   const st = def ? ["def", "降級"] : bad ? ["bad", "卡住"] : wait ? ["wait", "下載排隊"] : ["ok", "順暢"];
   return { need, uin, uel, used: uin + uel, bad, cls: st[0], label: st[1] };
 }
+
+// 規則設定：套用後從頭重跑；記在瀏覽器裡，下次打開還在
+const KEY = "abw-params";
+function loadParams() {
+  try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch { return {}; }
+}
+export function applyParams(p) {
+  state.params = { ...p };
+  try { localStorage.setItem(KEY, JSON.stringify(p)); } catch { /* 無法儲存也沒關係 */ }
+  restart();
+}
+export const changedCount = () => state.info
+  ? Object.keys(state.info.defaults).filter(k => String(state.params[k]) !== String(state.info.defaults[k])).length : 0;

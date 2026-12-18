@@ -71,6 +71,7 @@ func (s *server) info(w http.ResponseWriter, r *http.Request) {
 		"venue_cap": sim.VenueCap, "group_cap": sim.GroupCap, "T": T,
 		"scenarios": sim.Scenarios, "policies": sim.Policies, "types": types,
 		"memory": map[string]any{"days": s.mem.Days, "sens": s.mem.Sens, "peak": s.mem.Peak},
+		"params": sim.ParamSpecs, "defaults": sim.DefaultParams().UIValues(),
 	})
 }
 
@@ -111,7 +112,8 @@ func pack(t sim.Tick) sideTick {
 }
 
 // stream：SSE，左右兩種做法同步一秒一秒推送。
-// 參數：scenario、left、right、from（從第幾秒開始）、speed（每秒播幾秒模擬，1～50）
+// 參數：scenario、left、right、from（從第幾秒開始）、speed（每秒播幾秒模擬，1～50），
+// 以及可調整的規則（sim.ParamSpecs 的 key，介面上的單位；沒給的用預設值）
 func (s *server) stream(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
 	sc, ok := s.scenarios[q.Get("scenario")]
@@ -123,7 +125,8 @@ func (s *server) stream(w http.ResponseWriter, r *http.Request) {
 	speed, _ := strconv.Atoi(q.Get("speed"))
 	speed = min(max(speed, 1), 50)
 	pols := [2]sim.Policy{sim.PolicyByKey(q.Get("left")), sim.PolicyByKey(q.Get("right"))}
-	engines := [2]*sim.Engine{sim.NewEngine(sc, pols[0], s.mem), sim.NewEngine(sc, pols[1], s.mem)}
+	params := sim.ParseParams(q.Get)
+	engines := [2]*sim.Engine{sim.NewEngineWith(sc, pols[0], s.mem, params), sim.NewEngineWith(sc, pols[1], s.mem, params)}
 
 	flusher, ok := w.(http.Flusher)
 	if !ok {
@@ -145,7 +148,8 @@ func (s *server) stream(w http.ResponseWriter, r *http.Request) {
 	for i, e := range engines {
 		meta = append(meta, map[string]any{"policy": pols[i], "prio_events": e.PrioEvents(), "prio": e.Prio()})
 	}
-	if !send("meta", map[string]any{"devices": sc.Devices, "T": sc.T, "desc": sc.Desc, "sides": meta}) {
+	if !send("meta", map[string]any{"devices": sc.Devices, "T": sc.T, "desc": sc.Desc, "sides": meta,
+		"venue_cap": params.VenueCap, "group_cap": params.GroupCap, "params": params.UIValues()}) {
 		return
 	}
 	// 快轉到 from：略過的每一秒只送摘要（畫時間序列用）：[累計卡住組秒, 這一秒卡住組數, 不能等用量, 全場用量]

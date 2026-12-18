@@ -10,6 +10,7 @@ import UsageChart from "./components/UsageChart.vue";
 import GroupTable from "./components/GroupTable.vue";
 import MemoryPanel from "./components/MemoryPanel.vue";
 import EventLog from "./components/EventLog.vue";
+import SettingsPanel from "./components/SettingsPanel.vue";
 
 onMounted(() => { initTheme(); init(); });
 
@@ -23,6 +24,7 @@ const verdict = computed(() => {
 
 <template>
   <ControlBar />
+  <SettingsPanel />
   <main>
     <p v-if="state.error" class="panel err">{{ state.error }}</p>
     <section class="head" v-if="scenario">

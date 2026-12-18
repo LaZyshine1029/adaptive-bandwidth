@@ -7,7 +7,7 @@ import { palette } from "../theme.js";
 const props = defineProps({ side: Number });
 
 const option = computed(() => {
-  const h = hist.value[props.side], c = palette.value, cap = state.info?.venue_cap || 500;
+  const h = hist.value[props.side], c = palette.value, cap = state.meta?.venue_cap || 500;
   const pts = h.map((x, t) => (x ? [t + 1, x] : null)).filter(Boolean);
   const area = (name, color, f) => ({
     name, type: "line", stack: "u", showSymbol: false, lineStyle: { width: 0 }, itemStyle: { color },
@@ -33,7 +33,7 @@ const option = computed(() => {
 <template>
   <section class="panel">
     <h2><i class="dot" :class="side ? 'ours' : 'base'"></i> {{ polName(side) }}：頻寬用在哪裡</h2>
-    <p class="sub">全場 500M 每秒的用量，依「能不能等」分類。</p>
+    <p class="sub">全場 {{ state.meta?.venue_cap }}M 每秒的用量，依「能不能等」分類。</p>
     <v-chart class="chart" :option="option" autoresize />
   </section>
 </template>

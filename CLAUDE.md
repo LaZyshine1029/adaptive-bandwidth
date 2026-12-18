@@ -32,6 +32,14 @@
    原本的「學網 1G 分給多個場域」與「向上一層借」已拿掉，以後要擴大再加回來。
 2. **自我演化**：從過去的經驗學習，下次遇到類似狀況知道怎麼處理。
 
+## 規則與可調參數（使用者 2026-12-18 要求記錄並可自行調整）
+
+- 完整說明在 `docs/rules.md`。Go 的 `internal/sim/params.go` 定義參數、範圍與說明；dashboard「規則設定」面板可調，
+  設定存在瀏覽器 localStorage，`/api/stream` 用查詢參數傳（介面單位，百分比用 0～100）。
+- 可調參數只在 Go 版；Python 用相同預設值，一致性測試只比對預設值。
+- 「保住的順序」新增**輪流降級**（`order=rotate`，每 `rotate_every` 秒把登記順序轉一格）。使用者還沒決定預設要用哪個，目前預設仍是登記順序。
+- 改參數或新增參數時，三處要一致：`params.go`、`docs/rules.md`、（若影響預設行為）Python `abw/`。
+
 ## Go demo（`go run ./cmd/abw-demo` → http://localhost:8080）
 
 - `internal/sim`：從 Python 移植的核心（traffic / allocator / engine / memory）。`Engine.Step()` 一次跑一秒，
@@ -43,6 +51,7 @@
   兩張頻寬用途堆疊面積圖、各組比較表（點開看設備）、可依做法與類型篩選的決策紀錄。用白話，不用術語。
   兩種做法的代表色：現成做法灰、我們的系統紫；流量：不能等藍、可以等橘。決策事件有 kind（learn/raise/release/short/defer/ok/bad）。
 - Go 的亂數和 Python 不同，demo 的數字不會和 Python 表格一模一樣，但結論一致（`TestConclusionsHold`）。
+- WSL 裡 Vite 要 `server.host: true`，否則 Windows 瀏覽器連不到 5173（只聽 127.0.0.1）。
 - 截圖檢查：npx 快取裡有 Playwright；中文字型用 `/mnt/c/Windows/Fonts`（FONTCONFIG_FILE 指過去）。
   headless shell 的 `--timeout` 會中止 SSE，不能用來截播放中的畫面。
 

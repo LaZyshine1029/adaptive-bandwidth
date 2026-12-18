@@ -11,11 +11,7 @@ import (
 // 控制器看得到的只有：每台設備實際用量、是否還想要更多、不可延遲流量有沒有卡頓。
 // 真實需求在被限速時是看不到的。
 
-const (
-	Severe = 0.05 // 卡頓超過 5% 時間的組別算「嚴重卡頓」
-	beta   = 0.5  // 頂到上限時估計值放大倍數
-	head   = 0.2  // 保證值預留的緩衝
-)
+const Severe = 0.05 // 卡頓超過 5% 時間的組別算「嚴重卡頓」
 
 // Policy 是一種分配做法。
 type Policy struct {
@@ -106,6 +102,7 @@ type job struct {
 type Engine struct {
 	sc       *Scenario
 	pol      Policy
+	p        Params
 	mem      *Memory
 	n        int
 	groupOf  []string
@@ -136,8 +133,13 @@ type Engine struct {
 }
 
 func NewEngine(sc *Scenario, pol Policy, mem *Memory) *Engine {
+	return NewEngineWith(sc, pol, mem, DefaultParams())
+}
+
+// NewEngineWith 用自訂規則建立引擎。
+func NewEngineWith(sc *Scenario, pol Policy, mem *Memory, p Params) *Engine {
 	n := len(sc.Devices)
-	e := &Engine{sc: sc, pol: pol, mem: mem, n: n,
+	e := &Engine{sc: sc, pol: pol, p: p, mem: mem, n: n,
 		stutter: map[string]int{}, starved: map[string]int{}, complain: map[string]int{},
 		peak: map[string]float64{}, prevWant: make([]bool, n), prevBad: make([]bool, n)}
 	for _, d := range sc.Devices {
@@ -160,9 +162,9 @@ func NewEngine(sc *Scenario, pol Policy, mem *Memory) *Engine {
 	e.hardCap = pol.Kind == "static" || pol.Kind == "dyncap"
 	e.prio = make([]bool, n)
 	for i := range e.prio {
-		e.prio[i] = !e.useMem || mem.IsSensitive(e.types[i])
+		e.prio[i] = !e.useMem || mem.SensitiveAt(e.types[i], p.SensThreshold)
 	}
-	share := VenueCap / float64(len(e.groups))
+	share := p.VenueCap / float64(len(e.groups))
 	count := map[string]int{}
 	for _, g := range e.groupOf {
 		count[g]++
@@ -221,7 +223,7 @@ func (e *Engine) Step() Tick {
 			el[i] += q.left
 		}
 	}
-	inel, el = GroupClip(inel, el, e.groupOf, GroupCap)
+	inel, el = GroupClip(inel, el, e.groupOf, e.p.GroupCap)
 	demand := make([]float64, n)
 	for i := range demand {
 		demand[i] = inel[i] + el[i]
@@ -261,7 +263,7 @@ func (e *Engine) Step() Tick {
 		e.inelNeed += inel[i]
 		e.inelGot += sIn
 		e.elGot += sEl
-		badIn := inel[i] > 1.0 && sIn < 0.9*inel[i]
+		badIn := inel[i] > 1.0 && sIn < e.p.StutterRatio*inel[i]
 		if badIn {
 			bad[e.groupOf[i]] = true
 		}
@@ -285,21 +287,21 @@ func (e *Engine) Step() Tick {
 			continue
 		}
 		if wantMore {
-			est := max(e.alloc[i], used) * (1 + beta)
+			est := max(e.alloc[i], used) * (1 + e.p.Beta)
 			if e.useMem {
 				if pk, ok := e.mem.Peak[ty]; ok {
 					est = max(est, pk)
 				}
 			}
-			e.est[i] = min(est, GroupCap)
+			e.est[i] = min(est, e.p.GroupCap)
 			// 被限速時看不到真實需求：保留之前量到的值，只稍微往上修，不跟著估計值暴衝
-			e.seen[i] = min(GroupCap, max(e.seen[i], used*1.1))
+			e.seen[i] = min(e.p.GroupCap, max(e.seen[i], used*1.1))
 		} else {
 			e.seen[i] = used // 完整服務時，用量就是真實需求
 			if used >= e.est[i] {
 				e.est[i] = used
 			} else {
-				e.est[i] = 0.7*e.est[i] + 0.3*used
+				e.est[i] = (1-e.p.Decay)*e.est[i] + e.p.Decay*used
 			}
 		}
 	}
@@ -322,7 +324,7 @@ func (e *Engine) Step() Tick {
 					b[i] = v[i]
 				}
 			}
-			a, b = GroupClip(a, b, e.groupOf, GroupCap)
+			a, b = GroupClip(a, b, e.groupOf, e.p.GroupCap)
 			out := make([]float64, n)
 			for i := range out {
 				out[i] = a[i] + b[i]
@@ -331,12 +333,22 @@ func (e *Engine) Step() Tick {
 		}
 		need, req := make([]float64, n), make([]float64, n)
 		for i := 0; i < n; i++ {
-			need[i] = max(Floor, e.seen[i])
-			req[i] = max(Floor, e.est[i], e.seen[i]) * (1 + head)
+			need[i] = max(e.p.Floor, e.seen[i])
+			req[i] = max(e.p.Floor, e.est[i], e.seen[i]) * (1 + e.p.Head)
 		}
 		need, req = split(need), split(req)
-		e.alloc = PriorityFill(req, e.prio, VenueCap, FillOpts{
-			Admission: e.useMem && e.pol.Admission, Rank: e.rank, Need: need, NoSpread: e.hardCap})
+		rank := e.rank
+		if e.p.Order == "rotate" { // 輪流降級：每 RotateEvery 秒把登記順序轉一格
+			G := len(e.groups)
+			shift := (t / max(1, int(e.p.RotateEvery))) % G
+			rank = make([]int, n)
+			for i, r := range e.rank {
+				rank[i] = (r - shift + G) % G
+			}
+		}
+		e.alloc = PriorityFill(req, e.prio, e.p.VenueCap, FillOpts{
+			Admission: e.useMem && e.pol.Admission, Rank: rank, Need: need, NoSpread: e.hardCap,
+			Floor: e.p.Floor, Light: e.p.LightGroup})
 		if e.useMem {
 			needHi := 0.0
 			for i := 0; i < n; i++ {
@@ -344,9 +356,9 @@ func (e *Engine) Step() Tick {
 					needHi += need[i]
 				}
 			}
-			if needHi > VenueCap {
+			if needHi > e.p.VenueCap {
 				e.shortageS++
-				e.maxDeficit = max(e.maxDeficit, needHi-VenueCap)
+				e.maxDeficit = max(e.maxDeficit, needHi-e.p.VenueCap)
 				tick.Shortage = true
 			}
 			if e.pol.Admission {
@@ -365,9 +377,9 @@ func (e *Engine) Step() Tick {
 			}
 			if tick.Shortage != e.prevShort {
 				if tick.Shortage {
-					tick.Events = append(tick.Events, ev("short", "不能等的流量需要 %.0fM，超過全場 %.0fM：只能取捨", needHi, VenueCap))
+					tick.Events = append(tick.Events, ev("short", "不能等的流量需要 %.0fM，超過全場 %.0fM：只能取捨", needHi, e.p.VenueCap))
 				} else {
-					tick.Events = append(tick.Events, ev("ok", "不能等的流量回到 %.0fM 以內，不用再取捨", VenueCap))
+					tick.Events = append(tick.Events, ev("ok", "不能等的流量回到 %.0fM 以內，不用再取捨", e.p.VenueCap))
 				}
 				e.prevShort = tick.Shortage
 			}
@@ -420,7 +432,7 @@ func (e *Engine) events(tick *Tick, want []bool, served, prevAlloc []float64, de
 func (e *Engine) stats() Stats {
 	T := float64(max(e.t, 1))
 	s := Stats{Groups: len(e.groups), JobsDone: len(e.doneTimes), JobsTotal: e.jobsTotal,
-		DLMbps: e.elGot / T, VenueMbps: e.totalUsed / T, Util: 100 * e.totalUsed / T / VenueCap,
+		DLMbps: e.elGot / T, VenueMbps: e.totalUsed / T, Util: 100 * e.totalUsed / T / e.p.VenueCap,
 		StreamOK: 100, JobMedianS: -1}
 	for _, g := range e.groups {
 		s.StutterS += e.stutter[g]

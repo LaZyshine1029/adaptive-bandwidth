@@ -1,5 +1,5 @@
 <script setup>
-import { state, restart, togglePlay, setSpeed, seek } from "../composables/useSim.js";
+import { state, restart, togglePlay, setSpeed, seek, changedCount } from "../composables/useSim.js";
 
 function pickScenario(k) { state.scenario = k; restart(); }
 </script>
@@ -15,6 +15,7 @@ function pickScenario(k) { state.scenario = k; restart(); }
         <button v-for="s in state.info.scenarios" :key="s.key" role="tab"
           :aria-selected="s.key === state.scenario" @click="pickScenario(s.key)">{{ s.short }}</button>
       </div>
+      <button class="rules" @click="state.showSettings = true">規則設定<span v-if="changedCount()" class="badge">已改 {{ changedCount() }} 項</span></button>
       <div class="cmp">
         <label><i class="dot base"></i>
           <select v-model="state.left" @change="restart" aria-label="比較基準">
@@ -51,6 +52,8 @@ h1{font-size:clamp(22px,3vw,30px);line-height:1.1;font-weight:800;font-stretch:1
 .seg button{border-radius:0;margin-left:-1px;font-weight:600}
 .seg button:first-child{border-radius:8px 0 0 8px;margin-left:0}.seg button:last-child{border-radius:0 8px 8px 0}
 .seg button[aria-selected=true],.seg button[aria-pressed=true]{background:var(--ink);color:var(--panel);border-color:var(--ink)}
+.rules{font-weight:700;display:inline-flex;align-items:center;gap:8px}
+.badge{font-size:12px;background:var(--accent);color:#fff;border-radius:10px;padding:0 8px}
 .cmp{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 .cmp label{display:flex;align-items:center;gap:6px}
 .player input{flex:1 1 240px;accent-color:var(--ink);min-height:40px}

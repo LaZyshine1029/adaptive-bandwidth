@@ -5,7 +5,7 @@ import { ICONS } from "../icons.js";
 
 const open = ref(new Set());
 const toggle = g => { const s = new Set(open.value); s.has(g) ? s.delete(g) : s.add(g); open.value = s; };
-const pct = v => Math.max(0, Math.min(100, v)) + "%"; // 長條全長 = 每組上限 100M
+const pct = v => Math.max(0, Math.min(100, v / (state.meta?.group_cap || 100) * 100)) + "%"; // 長條全長 = 每組上限
 
 const groups = computed(() => {
   const m = state.meta;
@@ -39,7 +39,7 @@ const rows = computed(() => {
 <template>
   <section class="panel">
     <h2>各組現在的狀況</h2>
-    <p class="sub">長條全長 100M（每組網路孔上限）：<i class="sw in"></i>不能等 <i class="sw el"></i>可以等 <i class="mk"></i>需要。點一列看每台設備。</p>
+    <p class="sub">長條全長 {{ state.meta?.group_cap }}M（每組網路孔上限）：<i class="sw in"></i>不能等 <i class="sw el"></i>可以等 <i class="mk"></i>需要。點一列看每台設備。</p>
     <div class="scroll">
       <table>
         <thead>

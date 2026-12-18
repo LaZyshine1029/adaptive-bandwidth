@@ -6,7 +6,7 @@ import { state, polName } from "../composables/useSim.js";
 const cards = computed(() => {
   const [a, b] = state.latest;
   if (!a || !b) return [];
-  const cap = state.info.venue_cap;
+  const cap = state.meta.venue_cap;
   const mk = (label, hint, va, vb, fmt, lowerBetter) => ({
     label, hint, vals: [va, vb].map(fmt),
     better: va === vb ? -1 : (lowerBetter ? (va < vb ? 0 : 1) : (va > vb ? 0 : 1)),
