@@ -15,6 +15,17 @@ python3 run_scenarios.py              # 訓練經驗庫 + 比較各策略 -> res
 python3 -m unittest discover tests    # 單元測試
 ```
 
+### Mininet 實測（需要 root）
+
+用 Mininet 虛擬出外網主機、交換器與每台設備，在出口設真的 `tc` HTB（500M），用 iperf3 送真實流量，
+比較不管理 / B / D / E。要用系統的 Python（有 mininet 模組）：
+
+```bash
+sudo /usr/bin/python3 lab/htb_lab.py                         # 情境 3
+sudo /usr/bin/python3 lab/htb_lab.py --scenario 4_overload   # 情境 4
+sudo mn -c                                                   # 中途中斷時清理
+```
+
 專案的背景、設計決策與下一步，記錄在 `CLAUDE.md`。
 
 ## 架構
@@ -36,6 +47,8 @@ python3 -m unittest discover tests    # 單元測試
 | `abw/allocator.py` | max-min 公平分配、組內上限、優先權分配、整組保住（admission）、即時借用（類似 HTB） |
 | `abw/controller.py` | 控制迴圈與各項指標 |
 | `abw/evolve.py` | 經驗庫：各設備類型的敏感度與高峰、容量缺口紀錄、給管理者的建議 |
+| `abw/tcplan.py` | 把分配結果轉成 `tc` HTB 指令（組別 class → 設備 class，依目的 IP 分類） |
+| `lab/htb_lab.py` | Mininet 實驗：真的 HTB + iperf3 流量 |
 
 ## 策略
 

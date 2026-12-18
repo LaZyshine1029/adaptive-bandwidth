@@ -62,6 +62,24 @@
 
 情境 4 理想是 3 組降級（5 組直播約 470M + 輕量組約 24M，貼近 500M），第 5 組直播偶爾裝不下，所以是 4 組。
 
+## Mininet 實測結果（`sudo /usr/bin/python3 lab/htb_lab.py`，2026-12-18）
+
+真的 `tc` HTB（srv-eth0 出口 500M）+ iperf3（UDP 固定速率 = 不可延遲，TCP 全速 = 下載），每種做法 15 秒。
+**是靜態設定**：rate 由已知需求一次算好（UDP 送出速率、TCP = 100M），還沒有每秒量測、調整的控制迴圈。
+
+| 情境 | fifo 不管理 | B htb | D evolve | E admission |
+|---|---|---|---|---|
+| 3 都要 100M | 4 組卡頓，串流 80% | 4 組，串流 47% | **0 組，97%** | 0 組，97% |
+| 4 8 組 90M 直播 | 8 組，62% | 8 組，62% | 8 組，64% | **3 組**（5 組直播各收到 87M） |
+
+- **和模擬結論一致。** 情境 4 的 E 甚至達到理想的 3 組（模擬是 4 組，因為模擬有每秒估計的晃動）。
+- **B 在情境 3 比不管理還差**：FIFO 下 UDP 不退讓，串流還有 60M；HTB 平均保證把串流壓到 28.5M，
+  TCP 下載反而拿到 37M。「公平」不等於「對」，這是 D 的價值最直接的證據。
+- TCP 在 FIFO 下彼此很不公平（70M 對 3M）。
+- 串流收到約 97%（77.5/80、87.2/90）：HTB 計算的是含標頭的封包大小，UDP 1400B 約多 3%，而 rate 只給到應用層速率。
+  若把標頭算進需求，情境 4 只裝得下 4 組直播（5×92.7 + 輕量組 45 > 500）。目前先接受 97%（仍高於 90% 卡頓門檻）。
+- 實驗程式要用 `/usr/bin/python3`（Homebrew 的 python3 沒有 mininet 模組）。中途中斷要 `sudo mn -c` 清理。
+
 ## 已知限制
 
 - 每台設備只有單一流量類型。實際上同一台電腦可能同時串流和下載，需要依 flow 分類（DSCP、port）。
@@ -73,10 +91,10 @@
 
 ## 下一步（使用者搬到 WSL 的原因）
 
-1. **WSL2 + Mininet**：虛擬出多台主機與交換器，用 iperf 產生真實流量，驗證模擬結論。
-   2026-12-18 已安裝 Mininet 2.3.0、Open vSwitch 3.7.1、iperf3，`sudo mn --test pingall` 通過
-   （沒有 OpenFlow controller，自動退回 OVS Bridge，可以用）。
-2. **接上真的 `tc` HTB**：把 `priority_fill()` 算出的每台設備 rate 轉成 `tc class change ... htb rate Xmbit ceil Ymbit`，
+1. **WSL2 + Mininet**：✅ 靜態版完成（`lab/htb_lab.py`，結果見上）。
+   已安裝 Mininet 2.3.0、Open vSwitch 3.7.1、iperf3（沒有 OpenFlow controller，用 OVS Bridge）。
+   **下一步：動態版**——流量隨時間變化，控制器每秒讀 `tc -s class show` 量測、重算、`tc class change`。
+2. **接上真的 `tc` HTB**：`abw/tcplan.py` 已能產生指令。下一步是每秒把 `priority_fill()` 算出的每台設備 rate 轉成 `tc class change ... htb rate Xmbit ceil Ymbit`，
    每秒套用一次。對應的 HTB 結構：root 500M → 每組一個 class（ceil 100M）→ 每台設備一個 class。
    HTB 負責封包層級的限速與借用，我們的程式負責決定 rate、優先權與學習。
 3. **QoE 訊號改用真實量測**：延遲、封包遺失、TCP 重傳率。
