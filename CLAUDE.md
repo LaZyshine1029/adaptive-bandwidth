@@ -138,17 +138,13 @@
   （為了記錄缺口），所以 `memory.json` 的 days = 訓練天數 + 情境數。
 - 情境 4 的「串流滿足率」E 和 D 一樣（約 69.7%），差別在卡頓集中在少數組別，而不是平均分攤。
 
-## 下一步（使用者搬到 WSL 的原因）
+## 路線圖與下一步
 
-1. **WSL2 + Mininet**：✅ 靜態版完成（`lab/htb_lab.py`，結果見上）。
-   已安裝 Mininet 2.3.0、Open vSwitch 3.7.1、iperf3（沒有 OpenFlow controller，用 OVS Bridge）。
-   **下一步：動態版**——流量隨時間變化，控制器每秒讀 `tc -s class show` 量測、重算、`tc class change`。
-2. **接上真的 `tc` HTB**：`abw/tcplan.py` 已能產生指令。下一步是每秒把 `priority_fill()` 算出的每台設備 rate 轉成 `tc class change ... htb rate Xmbit ceil Ymbit`，
-   每秒套用一次。對應的 HTB 結構：root 500M → 每組一個 class（ceil 100M）→ 每台設備一個 class。
-   HTB 負責封包層級的限速與借用，我們的程式負責決定 rate、優先權與學習。
-3. **QoE 訊號改用真實量測**：延遲、封包遺失、TCP 重傳率。
-4. **即時視覺化介面**：呈現頻寬流動、借用與學習過程，適合展示。
-5. 最終可能做實體版：兩張網卡的舊電腦或樹莓派當路由器。
+分階段計畫在 `docs/roadmap.md`（使用者 2026-12-18 同意的架構：每秒規則演算法、每天依資料調參數的自我演化、LLM 做分析與解釋）。
+- 階段 0 自適應雛形：完成。
+- **階段 1 自我演化（每天調參數）：下一步**，要先請使用者決定獎勵（卡住、下載延遲、最慘那組各占多少）。
+- 階段 2 LLM 分析師、階段 3 真實網路驗證（Mininet 動態版已寫好未實跑）、階段 4 放大到校園。
+做完一個階段就更新 roadmap 的狀態。
 
 注意：在 WSL 裡專案應放在 Linux 檔案系統（例如 `~/adaptive-bandwidth`），不要放在 `/mnt/d/...`，否則 I/O 很慢。
 Mininet 和 `tc` 需要 root（sudo）。
