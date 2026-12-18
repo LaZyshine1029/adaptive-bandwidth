@@ -148,10 +148,11 @@ func (s *server) stream(w http.ResponseWriter, r *http.Request) {
 	if !send("meta", map[string]any{"devices": sc.Devices, "T": sc.T, "desc": sc.Desc, "sides": meta}) {
 		return
 	}
-	var skipped [][2]int // 快轉到 from，略過的每一秒只送累計卡頓（畫曲線用）
+	// 快轉到 from：略過的每一秒只送摘要（畫時間序列用）：[累計卡住組秒, 這一秒卡住組數, 不能等用量, 全場用量]
+	var skipped [][2][4]float64
 	for t := 0; t < min(from, sc.T); t++ {
 		a, b := engines[0].Step(), engines[1].Step()
-		skipped = append(skipped, [2]int{a.Cumulative.StutterS, b.Cumulative.StutterS})
+		skipped = append(skipped, [2][4]float64{summary(a), summary(b)})
 	}
 	if len(skipped) > 0 && !send("skip", skipped) {
 		return
@@ -170,6 +171,10 @@ func (s *server) stream(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	send("end", map[string]any{"t": sc.T})
+}
+
+func summary(t sim.Tick) [4]float64 {
+	return [4]float64{float64(t.Cumulative.StutterS), float64(len(t.BadGroups)), sim.Round1(t.UsedIn), sim.Round1(t.Used)}
 }
 
 func writeJSON(w http.ResponseWriter, v any) {

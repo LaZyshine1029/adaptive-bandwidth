@@ -1,0 +1,21 @@
+{
+  "name": "abw-dashboard",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "description": "展覽館頻寬分配模擬的 dashboard（Vue 3 + Vite + ECharts）",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview"
+  },
+  "dependencies": {
+    "echarts": "6.1.0",
+    "vue": "3.5.48",
+    "vue-echarts": "8.4.0"
+  },
+  "devDependencies": {
+    "@vitejs/plugin-vue": "6.1.2",
+    "vite": "8.4.4"
+  }
+}

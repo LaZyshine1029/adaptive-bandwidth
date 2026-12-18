@@ -5,17 +5,26 @@
 
 目前全部用**假資料**模擬，只用 Python 標準庫，不需要安裝任何套件。
 
-## Demo 網頁（Go）
+## Demo Dashboard（Go + Vue）
 
-需要 Go 1.23 以上，不需要任何套件：
+後端是 Go（模擬核心與 API，只用標準函式庫），前端是 Vue 3 + Vite + ECharts（`dashboard/`）。
+打包好的前端已經放在 `cmd/abw-demo/web/` 並嵌入 Go 執行檔，**只想看 demo 不需要 Node.js**：
 
 ```bash
 go run ./cmd/abw-demo        # 開啟 http://localhost:8080
 go test ./...                # 單元測試 + 和 Python 版的一致性測試
 ```
 
-左右並排比較兩種分配做法（預設：B 現成 HTB vs E 我們的系統），一秒一秒看每台設備的需求、保證值、
-實際用量、卡頓，以及控制器的決策紀錄。可切換情境、播放速度、拖動時間軸。
+改前端時：
+
+```bash
+go run ./cmd/abw-demo                  # 終端機 1：後端 :8080
+cd dashboard && npm install && npm run dev   # 終端機 2：http://localhost:5173（/api 自動轉給後端）
+npm run build                          # 改完後打包進 cmd/abw-demo/web/，再 go build
+```
+
+畫面：關鍵指標（現在卡住幾組、累計卡住時間、不能等流量滿足率、全場用量、下載完成）、每秒卡住組數、
+頻寬用在哪裡（不能等 / 可以等）、系統從經驗學到的、各組比較表（可展開看設備）、可篩選的決策紀錄。
 
 ## Python 版（參考實作、Mininet 實驗）
 

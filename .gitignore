@@ -9,3 +9,6 @@ data/memory.json
 
 # Go 編譯產物
 /abw-demo
+
+# 前端套件
+dashboard/node_modules/

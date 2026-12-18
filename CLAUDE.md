@@ -7,7 +7,9 @@
 
 - 使用者用**繁體中文**溝通；程式註解、輸出、文件也都用繁體中文。
 - 這是**資訊專題的小型 demo**，重點是概念清楚、可以展示、可以解釋，不追求產品等級。
-- **demo 的核心用 Go 開發**（使用者 2026-12-18 決定），只用 Go 標準函式庫；前端是純 HTML/JS，打包進 Go 執行檔。
+- **demo 的核心用 Go 開發**（使用者 2026-12-18 決定），只用 Go 標準函式庫。
+- **前端是 dashboard，用 Vue 3 + Vite + ECharts**（`dashboard/`，使用者同意用 Node.js、選了 Vue）。
+  `npm run build` 輸出到 `cmd/abw-demo/web/` 並**提交進 git**，讓沒有 Node 的人也能 `go run`；改前端後記得重新 build。
   Python 版（`abw/`）保留為參考實作與研究腳本（Mininet 實驗、畫圖），只用 Python 標準庫。要加套件請先和使用者確認。
 - **改演算法時 Python 與 Go 要同步**，並執行 `python3 tools/parity_expected.py` 更新預期值，
   `go test ./...` 的一致性測試會比對兩邊在同一份 CSV 與經驗庫下的結果（目前 4 情境 × 6 做法完全一致）。
@@ -36,10 +38,10 @@
   並產生「決策紀錄」（頂到上限調高、需求下降釋出、開始取捨、整組降級、卡頓）。
 - `cmd/abw-demo`：啟動時訓練經驗庫（15 天），`/api/stream` 用 SSE 讓左右兩種做法同步推送每一秒；
   `from` 參數快轉（暫停、跳轉、調速度都是重新連線），快轉略過的累計卡頓用 `skip` 事件補給前端畫曲線。
-- 前端 `cmd/abw-demo/web/`（使用者要求「參考 UI/UX」後改版）：給一般觀眾看，用白話、不用術語（組秒、保證值、不可延遲）。
-  一句話結論（現在誰幾組卡住）→ 累計卡住時間長條 → 左右兩欄：狀態、500M 水管（每組占多少，藍 = 不能等、橘 = 可以等）、
-  旁白（最新 3 則決策）、12 張組別卡片（設備圖示、順暢／卡住／下載排隊／降級，點開看每台設備）。
-  情境是分頁按鈕，播放控制像影片播放器，其他做法收在「進階」。決策事件有 kind（learn/raise/release/short/defer/ok/bad）。
+- 前端演進：純 HTML 長條圖 → 使用者說不直覺、要參考 UI/UX → 白話卡片版 → 使用者說「不夠明確，用 dashboard 的角度做」→
+  目前的 Vue dashboard：一句話結論、KPI 卡（兩種做法並列，較好的加粗）、每秒卡住組數折線、經驗庫敏感度、
+  兩張頻寬用途堆疊面積圖、各組比較表（點開看設備）、可依做法與類型篩選的決策紀錄。用白話，不用術語。
+  兩種做法的代表色：現成做法灰、我們的系統紫；流量：不能等藍、可以等橘。決策事件有 kind（learn/raise/release/short/defer/ok/bad）。
 - Go 的亂數和 Python 不同，demo 的數字不會和 Python 表格一模一樣，但結論一致（`TestConclusionsHold`）。
 - 截圖檢查：npx 快取裡有 Playwright；中文字型用 `/mnt/c/Windows/Fonts`（FONTCONFIG_FILE 指過去）。
   headless shell 的 `--timeout` 會中止 SSE，不能用來截播放中的畫面。

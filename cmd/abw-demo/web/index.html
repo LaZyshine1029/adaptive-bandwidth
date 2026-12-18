@@ -3,75 +3,13 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>展覽館頻寬分配模擬</title>
-<meta name="claude:search" content="展覽館 12 組攤位共用 500M 網路的即時模擬。左右並排比較現成做法與自適應系統：每組一張卡片顯示設備、拿到多少頻寬、有沒有卡住，上方一條水管顯示全場頻寬占比，旁白說明系統每秒的決策。像影片一樣可以播放、暫停、拖動時間軸、切換情境。">
+<title>展覽館頻寬分配 Dashboard</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@100..125,400..800&display=swap">
-<link rel="stylesheet" href="style.css">
+  <script type="module" crossorigin src="/assets/index-DJ-2yI1W.js"></script>
+  <link rel="stylesheet" crossorigin href="/assets/index-BkOj6hUj.css">
 </head>
 <body>
-<header class="band top">
-  <h1>展覽館 500M，頻寬怎麼分？</h1>
-  <p class="lede">12 組攤位共用一條 500M 的網路。大家加起來要超過 500M 時，總得有人少拿一點——差別在於<strong>讓誰少拿</strong>。</p>
-  <div class="tabs" role="tablist" aria-label="情境" id="tabs"></div>
-  <p id="sdesc" class="muted"></p>
-</header>
-
-<section class="band player" aria-label="播放控制">
-  <button id="play" class="playbtn" aria-label="暫停"><svg viewBox="0 0 24 24" aria-hidden="true"><path id="playicon" d="M7 5h3v14H7zM14 5h3v14h-3z"/></svg></button>
-  <input type="range" id="seek" min="0" max="599" value="0" aria-label="時間軸">
-  <span class="clock"><b id="now">0</b> / <span id="total">600</span> 秒</span>
-  <div class="speed" role="group" aria-label="播放速度">
-    <button data-speed="1">1×</button><button data-speed="5">5×</button><button data-speed="20">20×</button>
-  </div>
-</section>
-
-<section class="band verdict" aria-live="polite">
-  <p id="headline" class="headline">載入中…</p>
-  <div class="race" id="race"></div>
-</section>
-
-<main class="band sides">
-  <section class="side" id="side0"></section>
-  <section class="side" id="side1"></section>
-</main>
-
-<section class="band howto">
-  <h2>怎麼看</h2>
-  <ul class="keys">
-    <li><i class="sw in"></i><span><b>不能等的流量</b>：直播、串流、攝影機、遠端機器人。少一點就會卡。</span></li>
-    <li><i class="sw el"></i><span><b>可以等的流量</b>：下載、更新。少一點只是晚點完成。</span></li>
-    <li><span class="st st-ok">順暢</span><span>這組的設備都拿到需要的頻寬。</span></li>
-    <li><span class="st st-bad">卡住</span><span>有設備的不能等流量拿不到 9 成，畫面會卡、機器人會延遲。</span></li>
-    <li><span class="st st-wait">下載排隊</span><span>只有下載變慢，不影響使用。</span></li>
-    <li><span class="st st-def">降級</span><span>頻寬真的不夠時，這組暫時讓出來，好讓其他組完整順暢。</span></li>
-  </ul>
-  <p class="muted">每張卡片的長條全長是 100M（每組網路孔的上限），黑色刻度是這組需要多少。點卡片可以看每台設備。
-    所有流量都是模擬出來的假資料；系統每秒只看得到每台設備用了多少、有沒有頂到上限，看不到「真正需要多少」。</p>
-  <details class="adv">
-    <summary>進階：換成其他做法比較</summary>
-    <div class="advrow">
-      <label>左邊 <select id="left"></select></label>
-      <label>右邊 <select id="right"></select></label>
-    </div>
-  </details>
-</section>
-
-<template id="side-tpl">
-  <header class="shead">
-    <h2 class="pol"></h2>
-    <p class="pdesc"></p>
-    <p class="status" data-k="status"></p>
-  </header>
-  <div class="pipe-wrap">
-    <div class="pipe-lab"><span>全場 500M 現在怎麼用</span><span data-k="idle"></span></div>
-    <div class="pipe" aria-hidden="true"></div>
-  </div>
-  <ol class="narr" aria-live="off"></ol>
-  <div class="tiles"></div>
-  <details class="log"><summary>全部決策紀錄</summary><ol></ol></details>
-</template>
-
-<script src="app.js"></script>
+<div id="app"></div>
 </body>
 </html>
