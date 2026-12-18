@@ -133,7 +133,7 @@ def save_csv(sc, path):
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
     with open(path, "w", newline="", encoding="utf-8") as f:
-        w = csv.writer(f)
+        w = csv.writer(f, lineterminator="\n")
         w.writerow(["t", "site", "node", "type", "inelastic_mbps", "job_mb"])
         for t in range(sc.T):
             for i, nd in enumerate(sc.nodes):
