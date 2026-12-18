@@ -9,7 +9,7 @@ T = 600
 
 def main():
     for k, (name, cfg) in enumerate(SCENARIOS.items()):
-        sc = generate(cfg["expo"], cfg["load"], T, seed=1000 + k, desc=cfg["desc"])
+        sc = generate(cfg["groups"], T, seed=1000 + k, desc=cfg["desc"])
         path = ROOT / "data" / "scenarios" / f"{name}.csv"
         save_csv(sc, path)
         print(f"wrote {path.relative_to(ROOT)}  ({cfg['desc']})")

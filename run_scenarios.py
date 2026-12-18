@@ -1,4 +1,4 @@
-"""1) 用隨機假資料訓練經驗庫  2) 在各情境比較四種策略  3) 輸出結果與經驗庫"""
+"""1) 用隨機假資料訓練經驗庫  2) 在各情境比較五種策略  3) 輸出結果與經驗庫"""
 import csv
 import random
 from pathlib import Path
@@ -44,14 +44,14 @@ def main():
     for name, cfg in SCENARIOS.items():
         sc = load_csv(ROOT / "data" / "scenarios" / f"{name}.csv")
         print(f"\n=== {name}：{cfg['desc']} ===")
-        print(f"{'策略':<14}{'卡頓秒':>7}{'嚴重卡頓組':>7}{'串流滿足':>9}{'下載完成':>10}"
-              f"{'下載中位秒':>10}{'展覽館Mbps':>11}{'其他場域':>9}{'利用率':>8}")
+        print(f"{'策略':<14}{'卡頓組秒':>7}{'嚴重卡頓組':>7}{'串流滿足':>9}{'下載完成':>10}"
+              f"{'下載中位秒':>10}{'全場Mbps':>10}{'利用率':>8}")
         for label, kw in POLICIES:
             r = simulate(sc, memory=frozen, **kw)
             med = f"{r['job_median_s']:.0f}" if r["job_median_s"] is not None else "-"
-            print(f"{label:<12}{r['stutter_s']:>8}{r['severe_groups']:>6}/8"
+            print(f"{label:<12}{r['stutter_s']:>8}{r['severe_groups']:>6}/{r['groups']:<2}"
                   f"{r['stream_ok']:>9.1f}%{r['jobs_done']:>6}/{r['jobs_total']:<4}"
-                  f"{med:>9}{r['expo_mbps']:>11.0f}{r['others_ok']:>9.1f}%{r['util']:>7.0f}%")
+                  f"{med:>9}{r['venue_mbps']:>11.0f}{r['util']:>9.0f}%")
             if kw["policy"] == "evolve" and kw["mode"] == "fair":
                 mem.update(r["learn"], label=name)    # 缺口紀錄寫進經驗庫
             rows.append(dict(scenario=name, policy=label,

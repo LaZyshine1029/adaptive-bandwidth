@@ -36,7 +36,7 @@ class Memory:
         worst = max(self.shortages, key=lambda x: x["max_deficit"])
         return [f"共 {len(self.shortages)} 次運作出現「不可延遲流量 > 可用頻寬」。",
                 f"最嚴重：{worst['label']}，持續 {worst['seconds']} 秒，最大缺口約 {worst['max_deficit']} Mbps。",
-                "建議：提高該場域保證頻寬、與其他場域錯開尖峰，或請組別事先登記優先順序/改用較低畫質。"]
+                "建議：提高展覽館總頻寬、錯開各組的展示時段，或請組別事先登記優先順序/改用較低畫質。"]
 
     def to_dict(self):
         return dict(days=self.days, sens=self.sens, peak=self.peak, shortages=self.shortages)
