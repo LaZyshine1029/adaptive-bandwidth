@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>展覽館頻寬分配模擬</title>
+<meta name="claude:search" content="展覽館共用 500M 頻寬的即時模擬：左右並排比較兩種分配做法，一秒一秒看每台設備的需求、保證值與實際用量。顯示卡頓、頻寬占比與控制器的決策紀錄，可切換情境、播放速度與時間軸。">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@100..125,400..800&display=swap">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="band top">
+  <h1>展覽館 500M，頻寬怎麼分？</h1>
+  <p id="desc" class="lede">載入中…</p>
+  <div class="controls">
+    <label>情境 <select id="scenario"></select></label>
+    <label>左邊 <select id="left"></select></label>
+    <label>右邊 <select id="right"></select></label>
+    <div class="speed" role="group" aria-label="播放速度">
+      <button data-speed="1">1×</button><button data-speed="5">5×</button><button data-speed="20">20×</button>
+    </div>
+    <button id="play" class="primary">暫停</button>
+  </div>
+  <div class="timeline">
+    <span class="clock"><b id="now">0</b> 秒</span>
+    <input type="range" id="seek" min="0" max="600" value="0" aria-label="時間軸">
+    <span id="total" class="muted">/ 600 秒</span>
+  </div>
+</header>
+
+<section class="band race">
+  <h2 id="race-title">累計卡頓（組‧秒）</h2>
+  <svg id="chart" role="img" aria-label="兩種做法的累計卡頓組秒隨時間變化"></svg>
+</section>
+
+<main class="band sides">
+  <section class="side" id="side0"></section>
+  <section class="side" id="side1"></section>
+</main>
+
+<section class="band howto">
+  <h2>怎麼看</h2>
+  <div class="legend">
+    <span><i class="sw in"></i>不可延遲流量的用量（串流、攝影機、機器人控制）</span>
+    <span><i class="sw el"></i>可延遲流量的用量（下載、更新）</span>
+    <span><i class="mk dem"></i>需求（控制器其實看不到）</span>
+    <span><i class="mk alloc"></i>控制器給的保證值／上限</span>
+    <span><b class="bad-ico">✕</b>卡頓：不可延遲流量拿到不到需求的 90%</span>
+  </div>
+  <p class="muted">每條長條的全長是 100M（每組的交換器埠上限）。全場 500M 由所有組共用。
+    「高」「低」是控制器給的優先權：壅塞時高優先的先拿。「降級」是頻寬真的不夠時，被整組讓出去的組別。
+    所有流量都是模擬的假資料；控制器每秒只看得到每台設備的實際用量，以及它是不是頂到上限。</p>
+</section>
+
+<template id="side-tpl">
+  <header class="side-head">
+    <h2 class="pol"></h2>
+    <p class="pdesc"></p>
+  </header>
+  <div class="nums">
+    <div><b class="big" data-k="stutter">0</b><span>卡頓組秒（累計）</span></div>
+    <div><b data-k="now">0</b><span>這一秒卡頓的組</span></div>
+    <div><b data-k="used">0</b><span>全場用量 Mbps</span></div>
+  </div>
+  <div class="venue" aria-label="全場 500M 的使用占比">
+    <div class="vbar"><i class="in"></i><i class="el"></i></div>
+    <div class="vlab"><span data-k="vin"></span><span data-k="vel"></span><span data-k="vidle"></span></div>
+  </div>
+  <div class="devs"></div>
+  <h3>控制器的決策</h3>
+  <ol class="log"></ol>
+</template>
+
+<script src="app.js"></script>
+</body>
+</html>

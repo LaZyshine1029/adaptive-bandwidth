@@ -1,0 +1,275 @@
+{
+ "memory": {
+  "sens": {
+   "ota": 0.0,
+   "pc_hd": 1.0,
+   "pc_heavy": 0.0,
+   "cam": 1.0,
+   "pc_web": 1.0,
+   "pc_dl": 0.0,
+   "pc_video": 1.0,
+   "pc_live": 1.0
+  },
+  "peak": {
+   "pc_dl": 81.75500934160416,
+   "pc_hd": 83.97823911155753,
+   "pc_web": 8.397323445554395,
+   "iot": 1.5737547454587824,
+   "ota": 79.93224544214979,
+   "cam": 12.597898660293382,
+   "pc_video": 26.23914984775196,
+   "pc_heavy": 98.84653846553479,
+   "robot": 3.149306730848428
+  }
+ },
+ "results": {
+  "1_normal": {
+   "static": {
+    "stutter_s": 215,
+    "severe_groups": 2,
+    "stream_ok": 97.94325635144874,
+    "jobs_done": 1,
+    "jobs_total": 5,
+    "job_median_s": 128,
+    "dl_mbps": 20.3094272222222,
+    "venue_mbps": 94.1106388888903
+   },
+   "htb": {
+    "stutter_s": 0,
+    "severe_groups": 0,
+    "stream_ok": 100.0,
+    "jobs_done": 3,
+    "jobs_total": 5,
+    "job_median_s": 27,
+    "dl_mbps": 37.560799999999986,
+    "venue_mbps": 112.91178833333358
+   },
+   "dyncap": {
+    "stutter_s": 148,
+    "severe_groups": 0,
+    "stream_ok": 98.14576781134538,
+    "jobs_done": 3,
+    "jobs_total": 5,
+    "job_median_s": 32,
+    "dl_mbps": 35.856652604099075,
+    "venue_mbps": 109.81045865728643
+   },
+   "adaptive": {
+    "stutter_s": 0,
+    "severe_groups": 0,
+    "stream_ok": 100.0,
+    "jobs_done": 3,
+    "jobs_total": 5,
+    "job_median_s": 27,
+    "dl_mbps": 37.560799999999986,
+    "venue_mbps": 112.91178833333358
+   },
+   "evolve": {
+    "stutter_s": 0,
+    "severe_groups": 0,
+    "stream_ok": 100.0,
+    "jobs_done": 3,
+    "jobs_total": 5,
+    "job_median_s": 27,
+    "dl_mbps": 37.560799999999986,
+    "venue_mbps": 112.91178833333358
+   },
+   "evolve_adm": {
+    "stutter_s": 0,
+    "severe_groups": 0,
+    "stream_ok": 100.0,
+    "jobs_done": 3,
+    "jobs_total": 5,
+    "job_median_s": 27,
+    "dl_mbps": 37.560799999999986,
+    "venue_mbps": 112.91178833333358
+   }
+  },
+  "2_one_needs_more": {
+   "static": {
+    "stutter_s": 696,
+    "severe_groups": 3,
+    "stream_ok": 67.04878552319214,
+    "jobs_done": 5,
+    "jobs_total": 12,
+    "job_median_s": 167,
+    "dl_mbps": 53.67424222222239,
+    "venue_mbps": 137.42669388888774
+   },
+   "htb": {
+    "stutter_s": 0,
+    "severe_groups": 0,
+    "stream_ok": 100.0,
+    "jobs_done": 8,
+    "jobs_total": 12,
+    "job_median_s": 61.0,
+    "dl_mbps": 91.08506333333335,
+    "venue_mbps": 215.99776833333308
+   },
+   "dyncap": {
+    "stutter_s": 150,
+    "severe_groups": 0,
+    "stream_ok": 97.95925654338548,
+    "jobs_done": 8,
+    "jobs_total": 12,
+    "job_median_s": 66.5,
+    "dl_mbps": 90.21950668266673,
+    "venue_mbps": 212.5830638288987
+   },
+   "adaptive": {
+    "stutter_s": 0,
+    "severe_groups": 0,
+    "stream_ok": 100.0,
+    "jobs_done": 8,
+    "jobs_total": 12,
+    "job_median_s": 61.0,
+    "dl_mbps": 91.08506333333335,
+    "venue_mbps": 215.99776833333308
+   },
+   "evolve": {
+    "stutter_s": 0,
+    "severe_groups": 0,
+    "stream_ok": 100.0,
+    "jobs_done": 8,
+    "jobs_total": 12,
+    "job_median_s": 61.0,
+    "dl_mbps": 91.08506333333335,
+    "venue_mbps": 215.99776833333308
+   },
+   "evolve_adm": {
+    "stutter_s": 0,
+    "severe_groups": 0,
+    "stream_ok": 100.0,
+    "jobs_done": 8,
+    "jobs_total": 12,
+    "job_median_s": 61.0,
+    "dl_mbps": 91.08506333333335,
+    "venue_mbps": 215.99776833333308
+   }
+  },
+  "3_all_100": {
+   "static": {
+    "stutter_s": 1785,
+    "severe_groups": 4,
+    "stream_ok": 39.796083556144595,
+    "jobs_done": 1,
+    "jobs_total": 147,
+    "job_median_s": 523,
+    "dl_mbps": 152.56034944444463,
+    "venue_mbps": 264.90844277777944
+   },
+   "htb": {
+    "stutter_s": 1785,
+    "severe_groups": 4,
+    "stream_ok": 55.76493920260392,
+    "jobs_done": 6,
+    "jobs_total": 147,
+    "job_median_s": 508.0,
+    "dl_mbps": 334.6780826443603,
+    "venue_mbps": 492.10775999999885
+   },
+   "dyncap": {
+    "stutter_s": 1884,
+    "severe_groups": 4,
+    "stream_ok": 57.73952663038506,
+    "jobs_done": 4,
+    "jobs_total": 147,
+    "job_median_s": 446.5,
+    "dl_mbps": 305.3651056820965,
+    "venue_mbps": 468.3692293854062
+   },
+   "adaptive": {
+    "stutter_s": 1830,
+    "severe_groups": 4,
+    "stream_ok": 60.49503095010924,
+    "jobs_done": 5,
+    "jobs_total": 147,
+    "job_median_s": 517,
+    "dl_mbps": 321.3245879876749,
+    "venue_mbps": 492.1077600000016
+   },
+   "evolve": {
+    "stutter_s": 9,
+    "severe_groups": 0,
+    "stream_ok": 99.8216441270839,
+    "jobs_done": 2,
+    "jobs_total": 147,
+    "job_median_s": 470.5,
+    "dl_mbps": 210.30185376667077,
+    "venue_mbps": 492.1077600000009
+   },
+   "evolve_adm": {
+    "stutter_s": 9,
+    "severe_groups": 0,
+    "stream_ok": 99.8216441270839,
+    "jobs_done": 2,
+    "jobs_total": 147,
+    "job_median_s": 470.5,
+    "dl_mbps": 210.30185376667077,
+    "venue_mbps": 492.1077600000009
+   }
+  },
+  "4_overload": {
+   "static": {
+    "stutter_s": 4800,
+    "severe_groups": 8,
+    "stream_ok": 48.7062533648264,
+    "jobs_done": 0,
+    "jobs_total": 0,
+    "job_median_s": -1,
+    "dl_mbps": 0.0,
+    "venue_mbps": 349.57979166664694
+   },
+   "htb": {
+    "stutter_s": 4800,
+    "severe_groups": 8,
+    "stream_ok": 69.66400021668349,
+    "jobs_done": 0,
+    "jobs_total": 0,
+    "job_median_s": -1,
+    "dl_mbps": 0.0,
+    "venue_mbps": 500.00000000000534
+   },
+   "dyncap": {
+    "stutter_s": 4867,
+    "severe_groups": 8,
+    "stream_ok": 68.36434403234614,
+    "jobs_done": 0,
+    "jobs_total": 0,
+    "job_median_s": -1,
+    "dl_mbps": 0.0,
+    "venue_mbps": 490.6719670109801
+   },
+   "adaptive": {
+    "stutter_s": 4817,
+    "severe_groups": 8,
+    "stream_ok": 69.66400021668338,
+    "jobs_done": 0,
+    "jobs_total": 0,
+    "job_median_s": -1,
+    "dl_mbps": 0.0,
+    "venue_mbps": 500.00000000000455
+   },
+   "evolve": {
+    "stutter_s": 4817,
+    "severe_groups": 8,
+    "stream_ok": 69.66400021668338,
+    "jobs_done": 0,
+    "jobs_total": 0,
+    "job_median_s": -1,
+    "dl_mbps": 0.0,
+    "venue_mbps": 500.0000000000045
+   },
+   "evolve_adm": {
+    "stutter_s": 1948,
+    "severe_groups": 4,
+    "stream_ok": 69.66400021668316,
+    "jobs_done": 0,
+    "jobs_total": 0,
+    "job_median_s": -1,
+    "dl_mbps": 0.0,
+    "venue_mbps": 500.000000000003
+   }
+  }
+ }
+}

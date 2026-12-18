@@ -6,3 +6,6 @@ venv/
 # 執行產物，可由 run_scenarios.py 重新產生
 results/
 data/memory.json
+
+# Go 編譯產物
+/abw-demo
