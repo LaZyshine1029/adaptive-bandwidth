@@ -1,0 +1,8 @@
+__pycache__/
+*.pyc
+.venv/
+venv/
+
+# 執行產物，可由 run_scenarios.py 重新產生
+results/
+data/memory.json
