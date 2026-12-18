@@ -21,18 +21,19 @@ const (
 type Policy struct {
 	Key       string `json:"key"`
 	Label     string `json:"label"`
+	Plain     string `json:"plain"` // 給一般觀眾看的名稱
 	Desc      string `json:"desc"`
 	Kind      string `json:"-"` // static / htb / dyncap / adaptive / evolve
 	Admission bool   `json:"-"`
 }
 
 var Policies = []Policy{
-	{"static", "A 靜態硬切", "每組固定 500/組數，組內設備平分，用不完也不能借", "static", false},
-	{"htb", "B HTB 借用（現成技術）", "固定保證值，閒置的頻寬即時借給別人；大家同優先", "htb", false},
-	{"dyncap", "純動態上限", "一直頂到上限就調高、用得少就調降；上限是硬限制，不能借", "dyncap", false},
-	{"adaptive", "C 自適應", "B + 依觀察每秒調整每台設備的保證值", "adaptive", false},
-	{"evolve", "D 演化-平分", "C + 經驗庫學到的優先權：被壓會卡的先保，下載讓路", "evolve", false},
-	{"evolve_adm", "E 演化-保住部分", "D + 真的不夠時整組完整保住一部分組別，不讓大家一起卡", "evolve", true},
+	{"static", "A 靜態硬切", "固定切好", "每組固定分 500/12，用不完也不能借給別人", "static", false},
+	{"htb", "B HTB 借用（現成技術）", "現成做法", "現在網路設備就做得到：每組固定一份，沒用完的借給別人，但不分輕重緩急", "htb", false},
+	{"dyncap", "純動態上限", "只會調上限", "一直頂到上限就調高、用得少就調降；上限是硬限制，不能借", "dyncap", false},
+	{"adaptive", "C 自適應", "會調整但不分輕重", "每秒依用量調整每台設備的頻寬，但不知道誰比較急", "adaptive", false},
+	{"evolve", "D 演化-平分", "我們的系統（平分版）", "從經驗學會誰不能等：直播、攝影機先顧，下載晚一點沒關係；真的不夠時大家平分", "evolve", false},
+	{"evolve_adm", "E 演化-保住部分", "我們的系統", "從經驗學會誰不能等：直播、攝影機先顧，下載晚一點沒關係；真的不夠時，先把一部分組完整顧好，不讓大家一起卡", "evolve", true},
 }
 
 func PolicyByKey(k string) Policy {
@@ -78,9 +79,17 @@ type Tick struct {
 	UsedIn     float64   `json:"used_in"`  // 其中不可延遲
 	BadGroups  []string  `json:"bad"`      // 這一秒卡頓的組
 	Shortage   bool      `json:"shortage"` // 不可延遲需求 > 總頻寬
-	Events     []string  `json:"events"`
+	Events     []Event   `json:"events"`
 	Cumulative Stats     `json:"stats"`
 }
+
+// Event 是控制器的一個決策或觀察，Kind：learn / raise / release / short / defer / ok / bad。
+type Event struct {
+	Kind string `json:"kind"`
+	Text string `json:"text"`
+}
+
+func ev(kind, format string, a ...any) Event { return Event{kind, fmt.Sprintf(format, a...)} }
 
 // Result 是整個情境跑完的結果。
 type Result struct {
@@ -171,11 +180,11 @@ func (e *Engine) Done() bool   { return e.t >= e.sc.T }
 func (e *Engine) Prio() []bool { return e.prio }
 
 // PrioEvents 說明經驗庫對每種類型的判斷（只有 evolve 有）。
-func (e *Engine) PrioEvents() []string {
+func (e *Engine) PrioEvents() []Event {
 	if !e.useMem {
 		return nil
 	}
-	var out []string
+	var out []Event
 	seen := map[string]bool{}
 	for i, ty := range e.types {
 		if seen[ty] {
@@ -185,11 +194,11 @@ func (e *Engine) PrioEvents() []string {
 		s, known := e.mem.Sens[ty]
 		switch {
 		case !known:
-			out = append(out, fmt.Sprintf("經驗庫：沒見過「%s」，先當作重要 → 高優先", Types[ty].Label))
+			out = append(out, ev("learn", "沒見過「%s」，先當作重要的設備照顧", Types[ty].Short))
 		case e.prio[i]:
-			out = append(out, fmt.Sprintf("經驗庫：「%s」被壓縮時 %.0f%% 會卡頓 → 高優先", Types[ty].Label, s*100))
+			out = append(out, ev("learn", "過去經驗：「%s」頻寬一少就會卡（%.0f%%）→ 優先照顧", Types[ty].Short, s*100))
 		default:
-			out = append(out, fmt.Sprintf("經驗庫：「%s」被壓縮時 %.0f%% 會卡頓 → 低優先，壅塞時讓路", Types[ty].Label, s*100))
+			out = append(out, ev("learn", "過去經驗：「%s」慢一點沒關係（卡頓 %.0f%%）→ 不夠時先讓別人", Types[ty].Short, s*100))
 		}
 	}
 	return out
@@ -275,7 +284,6 @@ func (e *Engine) Step() Tick {
 		if !e.adaptive {
 			continue
 		}
-		e.seen[i] = used
 		if wantMore {
 			est := max(e.alloc[i], used) * (1 + beta)
 			if e.useMem {
@@ -284,11 +292,15 @@ func (e *Engine) Step() Tick {
 				}
 			}
 			e.est[i] = min(est, GroupCap)
-			e.seen[i] = min(GroupCap, max(e.seen[i], used*1.1)) // 只稍微往上修，不跟著估計值暴衝
-		} else if used >= e.est[i] {
-			e.est[i] = used
+			// 被限速時看不到真實需求：保留之前量到的值，只稍微往上修，不跟著估計值暴衝
+			e.seen[i] = min(GroupCap, max(e.seen[i], used*1.1))
 		} else {
-			e.est[i] = 0.7*e.est[i] + 0.3*used
+			e.seen[i] = used // 完整服務時，用量就是真實需求
+			if used >= e.est[i] {
+				e.est[i] = used
+			} else {
+				e.est[i] = 0.7*e.est[i] + 0.3*used
+			}
 		}
 	}
 	for _, g := range e.groups {
@@ -353,9 +365,9 @@ func (e *Engine) Step() Tick {
 			}
 			if tick.Shortage != e.prevShort {
 				if tick.Shortage {
-					tick.Events = append(tick.Events, fmt.Sprintf("不可延遲需求 %.0fM 超過 %.0fM：開始取捨", needHi, VenueCap))
+					tick.Events = append(tick.Events, ev("short", "不能等的流量需要 %.0fM，超過全場 %.0fM：只能取捨", needHi, VenueCap))
 				} else {
-					tick.Events = append(tick.Events, "不可延遲需求回到總頻寬以內，取捨結束")
+					tick.Events = append(tick.Events, ev("ok", "不能等的流量回到 %.0fM 以內，不用再取捨", VenueCap))
 				}
 				e.prevShort = tick.Shortage
 			}
@@ -375,9 +387,9 @@ func (e *Engine) events(tick *Tick, want []bool, served, prevAlloc []float64, de
 		key := strings.Join(deferred, "、")
 		if key != e.prevDeferredGroups {
 			if key == "" {
-				tick.Events = append(tick.Events, "頻寬夠了：所有組別恢復完整服務")
+				tick.Events = append(tick.Events, ev("ok", "頻寬夠了：所有組都恢復正常"))
 			} else {
-				tick.Events = append(tick.Events, fmt.Sprintf("頻寬不夠全部保：整組保住其他組，%s 降級", key))
+				tick.Events = append(tick.Events, ev("defer", "頻寬真的不夠：先把其他組完整顧好，%s 暫時降級", key))
 			}
 			e.prevDeferredGroups = key
 		}
@@ -388,16 +400,16 @@ func (e *Engine) events(tick *Tick, want []bool, served, prevAlloc []float64, de
 		}
 		bad := tick.Dev[i].Stutter
 		if bad && !e.prevBad[i] {
-			tick.Events = append(tick.Events, fmt.Sprintf("%s 卡頓：需要 %.0fM，只拿到 %.0fM", d.Name, tick.Dev[i].Inel, tick.Dev[i].ServedIn))
+			tick.Events = append(tick.Events, ev("bad", "%s 的%s卡住了：需要 %.0fM，只拿到 %.0fM", d.Name, Types[d.Type].Short, tick.Dev[i].Inel, tick.Dev[i].ServedIn))
 		}
 		e.prevBad[i] = bad
 		if !e.adaptive {
 			continue
 		}
 		if want[i] && !e.prevWant[i] && e.alloc[i] > prevAlloc[i]+1 {
-			tick.Events = append(tick.Events, fmt.Sprintf("%s 頂到上限（用了 %.0fM）→ 保證值調高到 %.0fM", d.Name, served[i], e.alloc[i]))
+			tick.Events = append(tick.Events, ev("raise", "%s 的%s不夠用（%.0fM）→ 調高到 %.0fM", d.Name, Types[d.Type].Short, served[i], e.alloc[i]))
 		} else if !want[i] && e.prevWant[i] && prevAlloc[i]-e.alloc[i] > 10 {
-			tick.Events = append(tick.Events, fmt.Sprintf("%s 用量下降到 %.0fM → 保證值調降，釋出頻寬", d.Name, served[i]))
+			tick.Events = append(tick.Events, ev("release", "%s 的%s用量降到 %.0fM → 把多的頻寬還給大家", d.Name, Types[d.Type].Short, served[i]))
 		}
 	}
 	if len(tick.Events) > maxEvents {

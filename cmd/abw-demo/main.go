@@ -81,7 +81,7 @@ type sideTick struct {
 	UsedIn    float64      `json:"used_in"`
 	Bad       []string     `json:"bad"`
 	Shortage  bool         `json:"shortage"`
-	Events    []string     `json:"events"`
+	Events    []sim.Event  `json:"events"`
 	Stats     sim.Stats    `json:"stats"`
 	StutterAt int          `json:"stutter_now"`
 }

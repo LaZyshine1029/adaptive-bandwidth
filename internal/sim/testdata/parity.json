@@ -186,7 +186,7 @@
     "jobs_total": 147,
     "job_median_s": 517,
     "dl_mbps": 321.3245879876749,
-    "venue_mbps": 492.1077600000016
+    "venue_mbps": 492.10776000000146
    },
    "evolve": {
     "stutter_s": 9,
@@ -261,14 +261,14 @@
     "venue_mbps": 500.0000000000045
    },
    "evolve_adm": {
-    "stutter_s": 1948,
-    "severe_groups": 4,
-    "stream_ok": 69.66400021668316,
+    "stutter_s": 1810,
+    "severe_groups": 3,
+    "stream_ok": 69.66400021668308,
     "jobs_done": 0,
     "jobs_total": 0,
     "job_median_s": -1,
     "dl_mbps": 0.0,
-    "venue_mbps": 500.000000000003
+    "venue_mbps": 500.00000000000233
    }
   }
  }

@@ -2,20 +2,30 @@
 {
   const $ = s => document.querySelector(s);
   const esc = s => String(s).replace(/[&<>"']/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]));
-  const CAP = 100; // 長條全長 = 交換器埠 100M
+  const GROUP_CAP = 100;
+  const ICONS = {
+    pc: '<rect x="3" y="4" width="18" height="12" rx="1.5"/><path d="M8 20h8M12 16v4"/>',
+    cam: '<rect x="2.5" y="7" width="14" height="10" rx="2"/><path d="M16.5 11l5-2.5v7l-5-2.5z"/>',
+    robot: '<rect x="5" y="8" width="14" height="11" rx="2"/><circle cx="9.5" cy="13" r="1.2"/><circle cx="14.5" cy="13" r="1.2"/><path d="M12 8V4.5M10 4.5h4"/>',
+    sensor: '<circle cx="12" cy="12" r="2"/><path d="M8 8a5.6 5.6 0 0 0 0 8M16 8a5.6 5.6 0 0 1 0 8M5 5a10 10 0 0 0 0 14M19 5a10 10 0 0 1 0 14"/>',
+    chip: '<rect x="6" y="6" width="12" height="12" rx="1.5"/><path d="M9 2.5V6M15 2.5V6M9 18v3.5M15 18v3.5M2.5 9H6M2.5 15H6M18 9h3.5M18 15h3.5"/>',
+  };
+  const PLAY = "M8 5v14l11-7z", PAUSE = "M7 5h3v14H7zM14 5h3v14h-3z";
+  const KIND_ORDER = {short: 0, defer: 1, learn: 2, raise: 3, release: 4, ok: 5, bad: 6};
 
-  let info, meta, es = null, t = 0, T = 600, speed = 5, playing = false;
-  let hist = [[], []]; // 每秒的累計卡頓組秒
+  let info, meta, es = null, t = 0, T = 600, speed = 5, playing = false, scenario = "3_all_100";
+  let cum = [0, 0], groups = [];
   const sides = [$("#side0"), $("#side1")];
+  const typeOf = k => info.types.find(x => x.key === k) || {short: k, icon: "pc", elastic: false};
+  const icon = k => `<svg viewBox="0 0 24 24" aria-hidden="true">${ICONS[typeOf(k).icon] || ICONS.pc}</svg>`;
+  const polName = k => (meta ? meta.sides[k].policy.plain : "");
 
-  const typeOf = k => info.types.find(x => x.key === k) || {label: k, elastic: false};
-
-  function fillSelects() {
-    $("#scenario").innerHTML = info.scenarios.map(s => `<option value="${esc(s.key)}">${esc(s.desc)}</option>`).join("");
-    const opts = info.policies.map(p => `<option value="${esc(p.key)}">${esc(p.label)}</option>`).join("");
+  function setup() {
+    $("#tabs").innerHTML = info.scenarios.map(s =>
+      `<button role="tab" data-sc="${esc(s.key)}" aria-selected="${s.key === scenario}">${esc(s.short)}</button>`).join("");
+    const opts = info.policies.map(p => `<option value="${esc(p.key)}">${esc(p.plain)}（${esc(p.label)}）</option>`).join("");
     $("#left").innerHTML = opts;
     $("#right").innerHTML = opts;
-    $("#scenario").value = "3_all_100";
     $("#left").value = "htb";
     $("#right").value = "evolve_adm";
   }
@@ -25,145 +35,169 @@
     document.querySelectorAll("[data-speed]").forEach(b => b.setAttribute("aria-pressed", String(+b.dataset.speed === v)));
   }
 
-  function connect(from) {
-    if (es) es.close();
-    hist = hist.map(h => h.slice(0, from));
-    const q = new URLSearchParams({scenario: $("#scenario").value, left: $("#left").value,
-      right: $("#right").value, from, speed});
-    es = new EventSource("/api/stream?" + q);
-    playing = true;
-    $("#play").textContent = "暫停";
-    es.addEventListener("meta", e => onMeta(JSON.parse(e.data), from));
-    es.addEventListener("skip", e => {
-      JSON.parse(e.data).forEach((p, k) => { hist[0][k] = p[0]; hist[1][k] = p[1]; });
-    });
-    es.addEventListener("tick", e => onTick(JSON.parse(e.data)));
-    es.addEventListener("end", () => stop("重播"));
-    es.onerror = () => { if (playing && t >= T - 1) stop("重播"); };
+  function setPlaying(on) {
+    playing = on;
+    $("#playicon").setAttribute("d", on ? PAUSE : PLAY);
+    $("#play").setAttribute("aria-label", on ? "暫停" : "播放");
   }
 
-  function stop(label) {
+  function connect(from) {
+    if (es) es.close();
+    const q = new URLSearchParams({scenario, left: $("#left").value, right: $("#right").value, from, speed});
+    es = new EventSource("/api/stream?" + q);
+    setPlaying(true);
+    es.addEventListener("meta", e => onMeta(JSON.parse(e.data), from));
+    es.addEventListener("skip", e => { const s = JSON.parse(e.data).at(-1); cum = [s[0], s[1]]; });
+    es.addEventListener("tick", e => onTick(JSON.parse(e.data)));
+    es.addEventListener("end", stop);
+  }
+
+  function stop() {
     if (es) es.close();
     es = null;
-    playing = false;
-    $("#play").textContent = label;
+    setPlaying(false);
   }
 
   function onMeta(m, from) {
     meta = m;
     T = m.T;
     $("#seek").max = T - 1;
-    $("#total").textContent = `/ ${T} 秒`;
-    $("#desc").textContent = `${m.desc}。${m.devices.length} 台設備分成 ${new Set(m.devices.map(d => d.group)).size} 組，共用 ${info.venue_cap}M；左右兩邊跑同一份流量，只有分配做法不同。`;
+    $("#total").textContent = T;
+    const spec = info.scenarios.find(s => s.key === scenario);
+    $("#sdesc").textContent = `${spec.desc}。左右兩邊是同一份流量，只有分配的做法不同。`;
+    const order = [];
+    m.devices.forEach((d, i) => {
+      let g = order.find(x => x.name === d.group);
+      if (!g) order.push(g = {name: d.group, ids: []});
+      g.ids.push(i);
+    });
+    groups = order;
     m.sides.forEach((s, k) => buildSide(sides[k], s, from));
+    renderRace();
   }
 
   function buildSide(el, s, from) {
     el.replaceChildren($("#side-tpl").content.cloneNode(true));
-    el.querySelector(".pol").textContent = s.policy.label;
+    el.querySelector(".pol").textContent = s.policy.plain;
     el.querySelector(".pdesc").textContent = s.policy.desc;
-    let prev = "";
-    el.querySelector(".devs").innerHTML = meta.devices.map((d, i) => {
-      const g = d.group !== prev;
-      prev = d.group;
-      return `<div class="row${g ? " gstart" : ""}" data-i="${i}">
-        <span class="nm">${esc(d.name)}</span><span class="ty" title="${esc(typeOf(d.type).label)}">${esc(typeOf(d.type).label)}</span>
-        <span class="chip"></span>
-        <div class="track"><i class="in"></i><i class="el"></i><b class="alloc"></b><b class="dem"></b></div>
-        <span class="val"></span></div>`;
-    }).join("");
-    el.rows = [...el.querySelectorAll(".row")].map(r => ({r, chip: r.querySelector(".chip"),
-      in: r.querySelector(".in"), el: r.querySelector(".el"), alloc: r.querySelector(".alloc"),
-      dem: r.querySelector(".dem"), val: r.querySelector(".val")}));
-    el.log = el.querySelector(".log");
-    if (from === 0) (s.prio_events || []).forEach(x => addLog(el, 0, x, false));
+    el.querySelector(".pipe").innerHTML = groups.map(g =>
+      `<div class="seg" style="width:0"><i class="in"></i><i class="el"></i><span>${esc(g.name)}</span></div>`).join("");
+    el.querySelector(".tiles").innerHTML = groups.map(g => `
+      <button class="tile" aria-expanded="false">
+        <div class="th"><b>${esc(g.name)}</b><span class="st"></span></div>
+        <div class="icons">${g.ids.map(i => icon(meta.devices[i].type)).join("")}</div>
+        <div class="tbar"><i class="in"></i><i class="el"></i><b></b></div>
+        <div class="tnum"></div>
+        <ul class="tdev">${g.ids.map(i => `<li>${icon(meta.devices[i].type)}<span>${esc(meta.devices[i].name)} ${esc(typeOf(meta.devices[i].type).short)}</span><small></small></li>`).join("")}</ul>
+      </button>`).join("");
+    el.querySelectorAll(".tile").forEach(b => b.addEventListener("click", () =>
+      b.setAttribute("aria-expanded", String(b.getAttribute("aria-expanded") !== "true"))));
+    el.ui = {
+      segs: [...el.querySelectorAll(".seg")], tiles: [...el.querySelectorAll(".tile")],
+      narr: el.querySelector(".narr"), log: el.querySelector(".log ol"),
+      status: el.querySelector("[data-k=status]"), idle: el.querySelector("[data-k=idle]"),
+    };
+    if (from === 0) (s.prio_events || []).forEach(x => say(el, 0, x));
   }
 
-  function addLog(el, sec, text, fresh = true) {
+  function say(el, sec, e) {
     const li = document.createElement("li");
-    if (fresh) li.className = "new";
-    li.innerHTML = `<span>${sec} 秒</span><div></div>`;
-    li.lastChild.textContent = text;
-    el.log.prepend(li);
-    while (el.log.children.length > 60) el.log.lastChild.remove();
+    li.className = "k-" + e.kind;
+    li.innerHTML = '<i class="dot"></i><span></span>';
+    li.lastChild.textContent = e.text;
+    el.ui.narr.prepend(li);
+    while (el.ui.narr.children.length > 3) el.ui.narr.lastChild.remove();
+    const row = document.createElement("li");
+    row.innerHTML = `<span>${sec} 秒</span><div></div>`;
+    row.lastChild.textContent = e.text;
+    el.ui.log.prepend(row);
+    while (el.ui.log.children.length > 200) el.ui.log.lastChild.remove();
   }
 
-  const pct = v => Math.max(0, Math.min(100, v / CAP * 100));
+  const pct = (v, cap) => Math.max(0, Math.min(100, v / cap * 100));
+  const fmt = v => Math.round(v);
+
+  function groupState(s, g) {
+    let need = 0, uin = 0, uel = 0, bad = false, def = false, wait = false;
+    for (const i of g.ids) {
+      const [d, , , u, ui, f] = s.dev[i];
+      need += d; uin += ui; uel += u - ui;
+      bad ||= !!(f & 1);
+      def ||= !!(f & 4);
+      wait ||= d - u > 1;
+    }
+    const st = def ? ["st-def", "降級"] : bad ? ["st-bad", "卡住"] : wait ? ["st-wait", "下載排隊"] : ["st-ok", "順暢"];
+    return {need, uin, uel, bad, st};
+  }
 
   function onTick(m) {
     t = m.t;
     $("#now").textContent = t + 1;
     $("#seek").value = t;
+    const bads = [];
     m.sides.forEach((s, k) => {
-      hist[k][t] = s.stats.stutter_s;
       const el = sides[k];
-      if (!el.rows) return;
-      const q = (key, v) => { el.querySelector(`[data-k=${key}]`).textContent = v; };
-      q("stutter", s.stats.stutter_s);
-      q("now", `${s.stutter_now} / ${s.stats.groups}`);
-      q("used", Math.round(s.used));
-      const vin = s.used_in, vel = s.used - s.used_in, cap = info.venue_cap;
-      el.querySelector(".vbar .in").style.width = (vin / cap * 100) + "%";
-      el.querySelector(".vbar .el").style.width = (vel / cap * 100) + "%";
-      q("vin", `不可延遲 ${Math.round(vin)}M（${Math.round(vin / cap * 100)}%）`);
-      q("vel", `可延遲 ${Math.round(vel)}M（${Math.round(vel / cap * 100)}%）`);
-      q("vidle", `閒置 ${Math.max(0, Math.round(cap - s.used))}M`);
-      s.dev.forEach((d, i) => {
-        const [dem, , alloc, used, usedIn, f] = d, row = el.rows[i];
-        const bad = f & 1, hi = f & 2, def = f & 4;
-        row.r.classList.toggle("bad", !!bad);
-        row.chip.textContent = def ? "降級" : hi ? "高" : "低";
-        row.chip.className = "chip" + (def ? " def" : hi ? " hi" : "");
-        row.in.style.width = pct(usedIn) + "%";
-        row.el.style.left = pct(usedIn) + "%";
-        row.el.style.width = (pct(used) - pct(usedIn)) + "%";
-        row.alloc.style.left = pct(alloc) + "%";
-        row.dem.style.left = pct(dem) + "%";
-        row.val.textContent = `${Math.round(used)}/${Math.round(dem)}M`;
-        row.r.title = `需求 ${dem}M，保證值 ${alloc}M，實際用量 ${used}M`;
+      if (!el.ui) return;
+      cum[k] = s.stats.stutter_s;
+      let nbad = 0;
+      groups.forEach((g, j) => {
+        const gs = groupState(s, g);
+        nbad += gs.bad;
+        const seg = el.ui.segs[j], used = gs.uin + gs.uel;
+        seg.style.width = pct(used, info.venue_cap) + "%";
+        seg.children[0].style.width = used ? (gs.uin / used * 100) + "%" : "0";
+        seg.children[1].style.width = used ? (gs.uel / used * 100) + "%" : "0";
+        seg.children[2].style.display = used / info.venue_cap > 0.035 ? "" : "none";
+        seg.classList.toggle("bad", gs.bad);
+        seg.title = `${g.name}：用了 ${fmt(used)}M`;
+        const tile = el.ui.tiles[j];
+        tile.className = "tile t" + gs.st[0].slice(2);
+        const st = tile.querySelector(".st");
+        st.className = "st " + gs.st[0];
+        st.textContent = gs.st[1];
+        const bar = tile.querySelector(".tbar");
+        bar.children[0].style.width = pct(gs.uin, GROUP_CAP) + "%";
+        bar.children[1].style.width = pct(gs.uel, GROUP_CAP) + "%";
+        bar.children[2].style.left = pct(gs.need, GROUP_CAP) + "%";
+        tile.querySelector(".tnum").textContent = `拿到 ${fmt(gs.uin + gs.uel)} / 需要 ${fmt(gs.need)}M`;
+        if (tile.getAttribute("aria-expanded") === "true") {
+          tile.querySelectorAll(".tdev small").forEach((sm, n) => {
+            const [d, , , u, , f] = s.dev[g.ids[n]];
+            const tag = f & 4 ? "降級" : f & 2 ? "優先照顧" : "可以等";
+            sm.textContent = `拿到 ${fmt(u)} / 需要 ${fmt(d)}M · ${tag}${f & 1 ? " · 卡住" : ""}`;
+          });
+        }
       });
-      (s.events || []).forEach(x => addLog(el, t + 1, x));
+      bads.push(nbad);
+      el.ui.status.className = "status " + (nbad ? "bad" : "ok");
+      el.ui.status.textContent = nbad ? `✕ ${nbad} 組卡住` : "✓ 全部順暢";
+      el.ui.idle.textContent = `空著 ${Math.max(0, fmt(info.venue_cap - s.used))}M`;
+      [...(s.events || [])].sort((a, b) => KIND_ORDER[b.kind] - KIND_ORDER[a.kind]).forEach(e => say(el, t + 1, e));
     });
-    drawChart();
+    const part = (k, n) => `${esc(polName(k))}${n ? `有 <span class="n-bad">${n} 組卡住</span>` : `<span class="n-ok">全部順暢</span>`}`;
+    $("#headline").innerHTML = `現在：${part(0, bads[0])}；${part(1, bads[1])}`;
+    renderRace();
   }
 
-  function drawChart() {
-    const svg = $("#chart"), W = svg.clientWidth || 600, H = 180, L = 44, R = 170, TP = 10, B = 24;
-    const top = Math.max(10, ...hist[0].filter(Number.isFinite), ...hist[1].filter(Number.isFinite));
-    const x = s => L + s / (T - 1) * (W - L - R), y = v => TP + (1 - v / top) * (H - TP - B);
-    let g = "";
-    for (const v of [0, top / 2, top]) {
-      g += `<line x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}" stroke="var(--line)"/>` +
-        `<text x="${L - 6}" y="${y(v) + 4}" text-anchor="end">${Math.round(v)}</text>`;
-    }
-    for (let s = 0; s < T; s += 100) g += `<text x="${x(s)}" y="${H - 6}" text-anchor="middle">${s} 秒</text>`;
-    const colors = ["var(--muted)", "var(--ink)"], ends = [];
-    hist.forEach((h, k) => {
-      const pts = h.map((v, s) => Number.isFinite(v) ? `${x(s).toFixed(1)},${y(v).toFixed(1)}` : null).filter(Boolean);
-      if (pts.length) {
-        g += `<polyline points="${pts.join(" ")}" fill="none" stroke="${colors[k]}" stroke-width="${k ? 2.5 : 2}" stroke-linejoin="round"/>`;
-        const last = h.length - 1;
-        ends.push({k, v: h[last], yy: y(h[last]), x: x(last)});
-      }
-    });
-    ends.sort((a, b) => a.yy - b.yy);
-    if (ends.length === 2 && ends[1].yy - ends[0].yy < 16) ends[1].yy = ends[0].yy + 16;
-    ends.forEach(e => {
-      const name = meta ? meta.sides[e.k].policy.label : "";
-      g += `<circle cx="${e.x}" cy="${y(e.v)}" r="4" fill="${colors[e.k]}"/>` +
-        `<text class="lab" x="${W - R + 8}" y="${e.yy + 4}">${esc(name.split("（")[0])}：${e.v}</text>`;
-    });
-    svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
-    svg.innerHTML = g;
+  function renderRace() {
+    if (!meta) return;
+    const top = Math.max(1, ...cum);
+    $("#race").innerHTML = [0, 1].map(k =>
+      `<span class="rl">${esc(polName(k))}</span><span class="rb"><i style="width:${cum[k] / top * 100}%"></i></span><span class="rv">${cum[k]} 秒</span>`).join("") +
+      `<span class="cap">到目前為止，各組卡住的時間加起來（越短越好）</span>`;
   }
 
-  const chartObserver = new ResizeObserver(() => drawChart());
-  chartObserver.observe($("#chart"));
+  function restart() { cum = [0, 0]; t = 0; connect(0); }
 
-  function restart() { hist = [[], []]; t = 0; connect(0); }
-
+  $("#tabs").addEventListener("click", e => {
+    const b = e.target.closest("[data-sc]");
+    if (!b) return;
+    scenario = b.dataset.sc;
+    document.querySelectorAll("[data-sc]").forEach(x => x.setAttribute("aria-selected", String(x === b)));
+    restart();
+  });
   $("#play").addEventListener("click", () => {
-    if (playing) stop("繼續");
+    if (playing) stop();
     else if (t >= T - 1) restart();
     else connect(t + 1);
   });
@@ -171,13 +205,13 @@
     setSpeed(+b.dataset.speed);
     if (playing) connect(t + 1);
   }));
-  ["#scenario", "#left", "#right"].forEach(s => $(s).addEventListener("change", restart));
+  ["#left", "#right"].forEach(s => $(s).addEventListener("change", restart));
   $("#seek").addEventListener("change", e => { t = +e.target.value; connect(t); });
 
   fetch("/api/info").then(r => r.json()).then(d => {
     info = d;
-    fillSelects();
+    setup();
     setSpeed(5);
     restart();
-  }).catch(() => { $("#desc").textContent = "連不到模擬伺服器：請先執行 go run ./cmd/abw-demo"; });
+  }).catch(() => { $("#headline").textContent = "連不到模擬伺服器：請先執行 go run ./cmd/abw-demo"; });
 }

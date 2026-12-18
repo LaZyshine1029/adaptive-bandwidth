@@ -23,6 +23,8 @@ const (
 type TypeSpec struct {
 	Key            string  `json:"key"`
 	Label          string  `json:"label"`
+	Short          string  `json:"short"` // 給一般觀眾看的短名稱
+	Icon           string  `json:"icon"`  // pc / cam / robot / sensor / chip
 	Machine        bool    `json:"machine"`
 	Base, Peak     float64 `json:"-"`
 	DurMin, DurMax int     `json:"-"`
@@ -36,17 +38,17 @@ func (t TypeSpec) Elastic() bool { return t.JobP > 0 }
 
 var typeList = []TypeSpec{
 	// 電腦
-	{Key: "pc_web", Label: "電腦-簡報/上網", Base: 2, Peak: 8, DurMin: 10, DurMax: 30, P: 0.010},
-	{Key: "pc_video", Label: "電腦-播放線上影片", Base: 3, Peak: 25, DurMin: 40, DurMax: 120, P: 0.006},
-	{Key: "pc_hd", Label: "電腦-8K/多機位串流", Base: 5, Peak: 80, DurMin: 120, DurMax: 300, P: 0.020},
-	{Key: "pc_live", Label: "電腦-90M 直播", Base: 90, Peak: 90, DurMin: 1, DurMax: 1},
-	{Key: "pc_dl", Label: "電腦-偶爾下載模型", Base: 0.5, Peak: 0.5, DurMin: 1, DurMax: 1, JobP: 0.004, JobMin: 300, JobMax: 1500},
-	{Key: "pc_heavy", Label: "電腦-大量下載/同步資料", Base: 0.5, Peak: 0.5, DurMin: 1, DurMax: 1, JobP: 0.030, JobMin: 1000, JobMax: 4000},
+	{Key: "pc_web", Short: "上網簡報", Icon: "pc", Label: "電腦-簡報/上網", Base: 2, Peak: 8, DurMin: 10, DurMax: 30, P: 0.010},
+	{Key: "pc_video", Short: "看線上影片", Icon: "pc", Label: "電腦-播放線上影片", Base: 3, Peak: 25, DurMin: 40, DurMax: 120, P: 0.006},
+	{Key: "pc_hd", Short: "8K 串流", Icon: "pc", Label: "電腦-8K/多機位串流", Base: 5, Peak: 80, DurMin: 120, DurMax: 300, P: 0.020},
+	{Key: "pc_live", Short: "90M 直播", Icon: "pc", Label: "電腦-90M 直播", Base: 90, Peak: 90, DurMin: 1, DurMax: 1},
+	{Key: "pc_dl", Short: "偶爾下載", Icon: "pc", Label: "電腦-偶爾下載模型", Base: 0.5, Peak: 0.5, DurMin: 1, DurMax: 1, JobP: 0.004, JobMin: 300, JobMax: 1500},
+	{Key: "pc_heavy", Short: "大量下載", Icon: "pc", Label: "電腦-大量下載/同步資料", Base: 0.5, Peak: 0.5, DurMin: 1, DurMax: 1, JobP: 0.030, JobMin: 1000, JobMax: 4000},
 	// 機器
-	{Key: "cam", Label: "機器-攝影機影像上傳", Machine: true, Base: 4, Peak: 12, DurMin: 20, DurMax: 60, P: 0.020},
-	{Key: "robot", Label: "機器-機器人遠端控制", Machine: true, Base: 1, Peak: 3, DurMin: 5, DurMax: 20, P: 0.020},
-	{Key: "iot", Label: "機器-感測器", Machine: true, Base: 0.5, Peak: 1.5, DurMin: 5, DurMax: 10, P: 0.010},
-	{Key: "ota", Label: "機器-韌體/地圖更新", Machine: true, Base: 0.2, Peak: 0.2, DurMin: 1, DurMax: 1, JobP: 0.003, JobMin: 100, JobMax: 500},
+	{Key: "cam", Short: "攝影機", Icon: "cam", Label: "機器-攝影機影像上傳", Machine: true, Base: 4, Peak: 12, DurMin: 20, DurMax: 60, P: 0.020},
+	{Key: "robot", Short: "遠端機器人", Icon: "robot", Label: "機器-機器人遠端控制", Machine: true, Base: 1, Peak: 3, DurMin: 5, DurMax: 20, P: 0.020},
+	{Key: "iot", Short: "感測器", Icon: "sensor", Label: "機器-感測器", Machine: true, Base: 0.5, Peak: 1.5, DurMin: 5, DurMax: 10, P: 0.010},
+	{Key: "ota", Short: "韌體更新", Icon: "chip", Label: "機器-韌體/地圖更新", Machine: true, Base: 0.2, Peak: 0.2, DurMin: 1, DurMax: 1, JobP: 0.003, JobMin: 100, JobMax: 500},
 }
 
 // Types 依 key 查設備類型；TypeList 保持固定順序（給前端顯示）。
@@ -64,6 +66,7 @@ func init() {
 // ScenarioSpec 是一個情境：12 組，每組一串設備類型。
 type ScenarioSpec struct {
 	Key    string     `json:"key"`
+	Short  string     `json:"short"` // 分頁按鈕上的短名稱
 	Desc   string     `json:"desc"`
 	Groups [][]string `json:"groups"`
 }
@@ -84,12 +87,12 @@ func repeat(g []string, n int) [][]string {
 
 // Scenarios 和 Python 版 traffic.SCENARIOS 相同。
 var Scenarios = []ScenarioSpec{
-	{"1_normal", "一般展覽：12 組各自使用電腦與機器", normal},
-	{"2_one_needs_more", "G1 需要 80M 的 8K 串流，其他組照常",
+	{"1_normal", "平常的展覽", "一般展覽：12 組各自使用電腦與機器", normal},
+	{"2_one_needs_more", "一組要 8K 串流", "G1 需要 80M 的 8K 串流，其他組照常",
 		append([][]string{{"pc_hd", "robot"}}, normal[1:]...)},
-	{"3_all_100", "12 組都要約 100M：4 組串流+攝影機、8 組大量下載+機器人",
+	{"3_all_100", "大家都要 100M", "12 組都要約 100M：4 組串流+攝影機、8 組大量下載+機器人",
 		append(repeat([]string{"pc_hd", "cam"}, 4), repeat([]string{"pc_heavy", "robot"}, 8)...)},
-	{"4_overload", "8 組 90M 直播（全部不可延遲）+ 4 組一般：真的不夠",
+	{"4_overload", "直播太多，真的不夠", "8 組 90M 直播（全部不可延遲）+ 4 組一般：真的不夠",
 		append(repeat([]string{"pc_live"}, 8), repeat([]string{"pc_web", "robot"}, 4)...)},
 }
 

@@ -106,14 +106,15 @@ def simulate(sc, policy="adaptive", memory=None, mode="fair", beta=0.5, head=0.2
                 peak[ty] = max(peak.get(ty, 0.0), used)
             if not adaptive:
                 continue
-            seen[i] = used
             if want_more:
                 e = max(alloc[i], used) * (1 + beta)
                 if use_mem and ty in memory.peak:
                     e = max(e, memory.peak[ty])
                 est[i] = min(e, GROUP_CAP)
-                seen[i] = min(GROUP_CAP, max(seen[i], used * 1.1))   # 只稍微往上修，不跟著估計值暴衝
+                # 被限速時看不到真實需求：保留之前量到的值，只稍微往上修，不跟著估計值暴衝
+                seen[i] = min(GROUP_CAP, max(seen[i], used * 1.1))
             else:
+                seen[i] = used   # 完整服務時，用量就是真實需求
                 est[i] = used if used >= est[i] else 0.7 * est[i] + 0.3 * used
         for g in bad_groups:
             stutter[g] += 1
