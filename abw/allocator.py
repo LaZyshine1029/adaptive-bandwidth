@@ -100,7 +100,7 @@ def work_conserve(alloc, demand, prio, group_of):
     return served
 
 
-def priority_fill(req, prio, cap, mode="fair", rank=None, floor=FLOOR, need=None):
+def priority_fill(req, prio, cap, mode="fair", rank=None, floor=FLOOR, need=None, spread=True):
     n = len(req)
     rank = rank if rank is not None else list(range(n))
     need = need if need is not None else req
@@ -122,7 +122,7 @@ def priority_fill(req, prio, cap, mode="fair", rank=None, floor=FLOOR, need=None
         for x, i in zip(part, lo):
             alloc[i] = x
     left = cap - sum(alloc)
-    if left > 1e-9 and n:
+    if spread and left > 1e-9 and n:
         for i in range(n):   # 剩下的平均當緩衝，吸收突發
             alloc[i] += left / n
     return alloc

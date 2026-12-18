@@ -13,6 +13,7 @@
 python3 gen_fake_data.py              # 產生情境假資料 -> data/scenarios/*.csv
 python3 run_scenarios.py              # 訓練經驗庫 + 比較各策略 -> results/results.csv, data/memory.json
 python3 -m unittest discover tests    # 單元測試
+python3 plot_trace.py                 # 逐秒圖：動態上限 vs HTB 借用 -> results/dyncap_trace.html
 ```
 
 ### Mininet 實測（需要 root）

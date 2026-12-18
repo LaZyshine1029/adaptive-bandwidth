@@ -7,6 +7,7 @@
 policy:
   static   - 硬切：每組固定 500/組數，組內設備平分，不能借
   htb      - 同樣的固定保證值，但沒用完的可以即時借給別人（= 現成的 Linux tc HTB）
+  dyncap   - 純動態上限：每台設備一個硬上限，一直頂到上限就調高，用得少就調降；不能借
   adaptive - htb + 依觀察動態調整每台設備的保證值
   evolve   - adaptive + 經驗庫（學到的優先權與高峰）
 mode（只對 evolve 有意義）：
@@ -28,7 +29,8 @@ def _static_alloc(group_of):
     return [share / group_of.count(g) for g in group_of]
 
 
-def simulate(sc, policy="adaptive", memory=None, mode="fair", beta=0.5, head=0.2):
+def simulate(sc, policy="adaptive", memory=None, mode="fair", beta=0.5, head=0.2, trace=None):
+    """trace：給一個 list，會逐秒附加 dict(demand, alloc, served)，用來畫圖"""
     devices, T, n = sc.devices, sc.T, len(sc.devices)
     group_of = [dv.group for dv in devices]
     groups = list(dict.fromkeys(group_of))
@@ -36,7 +38,8 @@ def simulate(sc, policy="adaptive", memory=None, mode="fair", beta=0.5, head=0.2
     types = [dv.type for dv in devices]
     use_mem = policy == "evolve" and memory is not None
     prio = [memory.is_sensitive(ty) for ty in types] if use_mem else [True] * n
-    adaptive = policy in ("adaptive", "evolve")
+    adaptive = policy in ("adaptive", "evolve", "dyncap")
+    hard_cap = policy in ("static", "dyncap")   # 上限就是上限，不能借
 
     alloc = _static_alloc(group_of)
     est = list(alloc)
@@ -62,10 +65,13 @@ def simulate(sc, policy="adaptive", memory=None, mode="fair", beta=0.5, head=0.2
         demand = [inel[i] + el[i] for i in range(n)]
 
         # 2) 實際能用多少（static 不能借，其他都是 work-conserving）
-        if policy == "static":
+        if hard_cap:
             served = [min(demand[i], alloc[i]) for i in range(n)]
         else:
             served = work_conserve(alloc, demand, prio, group_of)
+
+        if trace is not None:
+            trace.append(dict(demand=demand, alloc=list(alloc), served=served))
 
         # 3) 量測 + 估計
         bad_groups = set()
@@ -122,7 +128,7 @@ def simulate(sc, policy="adaptive", memory=None, mode="fair", beta=0.5, head=0.2
         need = split([max(FLOOR, seen[i]) for i in range(n)])
         req = split([max(FLOOR, est[i], seen[i]) * (1 + head) for i in range(n)])
         alloc = priority_fill(req, prio, VENUE_CAP, mode if use_mem else "fair",
-                              rank, need=need)
+                              rank, need=need, spread=not hard_cap)
         if use_mem:
             need_hi = sum(need[i] for i in range(n) if prio[i])
             if need_hi > VENUE_CAP:
