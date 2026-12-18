@@ -43,6 +43,29 @@ class TestTcPlan(unittest.TestCase):
         fifo = tcplan.commands("eth0", d, ["10.0.0.1", "10.0.0.2"], tcplan.plan(d, [10, 10], "fifo"))
         self.assertFalse(any("filter" in c for c in fifo))
 
+    def test_change_commands(self):
+        d = devs([["a", "b"]])
+        p = tcplan.from_rates(d, [30, 10], [0, 1])
+        cmds = tcplan.change_commands("eth0", d, p)
+        self.assertIn("class change dev eth0 parent 1:1 classid 1:100 htb rate 40.0mbit", cmds[0])
+        self.assertTrue(cmds[2].endswith("prio 1"))
+
+    def test_parse_stats(self):
+        text = """qdisc htb 1: root refcnt 2 r2q 10 default 0xffff direct_packets_stat 0
+ Sent 999 bytes 9 pkt (dropped 0, overlimits 0 requeues 0)
+ backlog 0b 0p requeues 0
+qdisc pfifo 1000: parent 1:1000 limit 100p
+ Sent 125000 bytes 90 pkt (dropped 3, overlimits 0 requeues 0)
+ backlog 1514b 1p requeues 0
+qdisc pfifo 1001: parent 1:1001 limit 100p
+ Sent 0 bytes 0 pkt (dropped 0, overlimits 0 requeues 0)
+ backlog 0b 0p requeues 0
+"""
+        st = tcplan.parse_stats(text)
+        self.assertEqual(st[0], dict(bytes=125000, pkts=90, drops=3, backlog=1))
+        self.assertEqual(st[1]["pkts"], 0)
+        self.assertEqual(len(st), 2)
+
 
 if __name__ == "__main__":
     unittest.main()

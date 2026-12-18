@@ -46,6 +46,35 @@ def build_devices(groups):
     return devs
 
 
+def make_net(devs, ips):
+    """srv ── s1 ── 每台設備一台主機；回傳 (net, srv, hosts)。需要 root。"""
+    from mininet.net import Mininet
+    from mininet.node import OVSBridge
+    net = Mininet(switch=OVSBridge, controller=None, autoSetMacs=True)
+    s1 = net.addSwitch("s1")
+    srv = net.addHost("srv", ip="10.0.0.254/24")
+    net.addLink(srv, s1)
+    hosts = []
+    for i in range(len(devs)):
+        h = net.addHost(f"h{i + 1}", ip=f"{ips[i]}/24")
+        net.addLink(h, s1)
+        hosts.append(h)
+    net.start()
+    # 關掉 TSO/GSO，HTB 才能以實際封包大小準確限速
+    srv.cmd("ethtool -K srv-eth0 tso off gso off gro off >/dev/null 2>&1")
+    for h in hosts:
+        h.cmd("iperf3 -s -D")
+    return net, srv, hosts
+
+
+def chown_to_user(*paths):
+    """用 sudo 跑時，把產生的檔案還給原本的使用者"""
+    uid, gid = int(os.environ.get("SUDO_UID", -1)), int(os.environ.get("SUDO_GID", -1))
+    if uid >= 0:
+        for p in paths:
+            os.chown(p, uid, gid)
+
+
 def run_traffic(srv, devs, ips, duration):
     """srv 同時送流量給所有設備，回傳每台的結果"""
     procs = []
@@ -96,8 +125,6 @@ def main():
         sys.exit("需要 root：sudo /usr/bin/python3 lab/htb_lab.py")
 
     from mininet.log import setLogLevel
-    from mininet.net import Mininet
-    from mininet.node import OVSBridge
 
     devs = build_devices(SCENARIOS[args.scenario]["groups"])
     ips = [f"10.0.0.{i + 1}" for i in range(len(devs))]
@@ -113,22 +140,9 @@ def main():
     print(f"設備 {len(devs)} 台，每種做法跑 {args.duration} 秒\n")
 
     setLogLevel("warning")
-    net = Mininet(switch=OVSBridge, controller=None, autoSetMacs=True)
-    s1 = net.addSwitch("s1")
-    srv = net.addHost("srv", ip="10.0.0.254/24")
-    net.addLink(srv, s1)
-    hosts = []
-    for i, d in enumerate(devs):
-        h = net.addHost(f"h{i + 1}", ip=f"{ips[i]}/24")
-        net.addLink(h, s1)
-        hosts.append(h)
-    net.start()
+    net, srv, hosts = make_net(devs, ips)
     rows, summary = [], []
     try:
-        # 關掉 TSO/GSO，HTB 才能以實際封包大小準確限速
-        srv.cmd("ethtool -K srv-eth0 tso off gso off gro off >/dev/null 2>&1")
-        for h in hosts:
-            h.cmd("iperf3 -s -D")
         time.sleep(1)
         for policy in args.policies.split(","):
             p = tcplan.plan(devs, need, policy, sensitive)
@@ -168,10 +182,7 @@ def main():
         w = csv.DictWriter(f, fieldnames=list(rows[0]))
         w.writeheader()
         w.writerows(rows)
-    uid, gid = int(os.environ.get("SUDO_UID", -1)), int(os.environ.get("SUDO_GID", -1))
-    if uid >= 0:   # 用 sudo 跑時，把檔案還給原本的使用者
-        os.chown(out.parent, uid, gid)
-        os.chown(out, uid, gid)
+    chown_to_user(out.parent, out)
     print(f"\n逐台結果：{out.relative_to(ROOT)}")
 
 

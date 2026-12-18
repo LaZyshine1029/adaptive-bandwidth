@@ -15,10 +15,13 @@ policy：
   evolve    - D：priority_fill 算 rate，經驗庫學到的敏感度決定 prio
   admission - E：D 再加上真的不夠時整組保住一部分組別
 """
+import re
+
 from .allocator import FLOOR, group_clip, priority_fill
 from .traffic import GROUP_CAP, VENUE_CAP
 
 DEFAULT_CLASS = 0xFFFF
+LEAF_LIMIT = 100     # 每台設備的佇列長度（封包）：短佇列，頂住時會丟包，控制器才看得到
 
 
 def plan(devices, need, policy, sensitive=None):
@@ -50,13 +53,21 @@ def plan(devices, need, policy, sensitive=None):
             prio = [1 if rate[i] < need[i] - 1e-6 else prio[i] for i in range(n)]
     else:
         raise ValueError(policy)
-    grate = {g: sum(rate[i] for i in range(n) if group_of[i] == g) for g in groups}
+    return from_rates(devices, rate, prio)
+
+
+def from_rates(devices, rate, prio):
+    """每台設備的 rate / prio -> plan（組別 rate = 組內設備 rate 總和）"""
+    group_of = [d.group for d in devices]
+    grate = {g: 0.0 for g in dict.fromkeys(group_of)}
+    for g, r in zip(group_of, rate):
+        grate[g] += r
     return dict(groups=grate,
-                devices=[dict(rate=rate[i], ceil=GROUP_CAP, prio=prio[i]) for i in range(n)])
+                devices=[dict(rate=r, ceil=GROUP_CAP, prio=p) for r, p in zip(rate, prio)])
 
 
-def _cls(dev, parent, cid, rate, ceil, prio=None):
-    s = (f"tc class add dev {dev} parent {parent} classid 1:{cid:x} htb "
+def _cls(dev, parent, cid, rate, ceil, prio=None, verb="add"):
+    s = (f"tc class {verb} dev {dev} parent {parent} classid 1:{cid:x} htb "
          f"rate {max(rate, 0.1):.1f}mbit ceil {ceil:.1f}mbit quantum 15140")
     return s + (f" prio {prio}" if prio is not None else "")
 
@@ -78,6 +89,32 @@ def commands(dev, devices, ips, p):
     for i, (d, spec) in enumerate(zip(devices, p["devices"])):
         cid = 0x1000 + i
         cmds.append(_cls(dev, f"1:{gid[d.group]:x}", cid, spec["rate"], spec["ceil"], spec["prio"]))
+        cmds.append(f"tc qdisc add dev {dev} parent 1:{cid:x} handle {cid:x}: pfifo limit {LEAF_LIMIT}")
         cmds.append(f"tc filter add dev {dev} parent 1: protocol ip prio 1 u32 "
                     f"match ip dst {ips[i]}/32 flowid 1:{cid:x}")
     return cmds
+
+
+def change_commands(dev, devices, p):
+    """把已建立的 HTB 改成 plan p 的 rate / prio（每秒呼叫；不重建，不會中斷流量）"""
+    gid = {g: 0x100 + k for k, g in enumerate(p["groups"])}
+    cmds = [_cls(dev, "1:1", gid[g], r, GROUP_CAP, verb="change") for g, r in p["groups"].items()]
+    for i, (d, spec) in enumerate(zip(devices, p["devices"])):
+        cmds.append(_cls(dev, f"1:{gid[d.group]:x}", 0x1000 + i, spec["rate"], spec["ceil"],
+                         spec["prio"], verb="change"))
+    return cmds
+
+
+_QDISC = re.compile(r"qdisc \S+ \w+: parent 1:(\w+).*?\n\s*Sent (\d+) bytes (\d+) pkt "
+                    r"\(dropped (\d+),.*?\n\s*backlog \S+ (\d+)p", re.S)
+
+
+def parse_stats(text):
+    """解析 `tc -s qdisc show dev X` -> {設備序號: dict(bytes, pkts, drops, backlog)}（累計值）"""
+    out = {}
+    for m in _QDISC.finditer(text):
+        cid = int(m.group(1), 16)
+        if cid >= 0x1000 and cid != DEFAULT_CLASS:
+            out[cid - 0x1000] = dict(bytes=int(m.group(2)), pkts=int(m.group(3)),
+                                     drops=int(m.group(4)), backlog=int(m.group(5)))
+    return out
