@@ -1,132 +1,117 @@
 <script setup>
-// 右側：現在的狀態、關鍵數字、最近兩分鐘的用量、系統的決策流
+// 右側欄：上 = 最近 2 分鐘堆疊面積圖（標出開始壅塞的時間點）；下 = 最近 4 筆決策，點攤位時換成攤位詳情
 import { computed } from "vue";
 import { state, hist, events } from "../composables/useSim.js";
-import { C, KIND, mmss } from "./colors.js";
+import { C, FONT, KIND, mmss } from "./colors.js";
+import { mon } from "./store.js";
+import BoothDetail from "./BoothDetail.vue";
 
-const tick = computed(() => state.latest[1]);
 const cap = computed(() => state.meta?.venue_cap || 500);
 
-const status = computed(() => {
-  const t = tick.value;
-  if (!t) return { color: C.muted, title: "等待資料", sub: "按下播放開始監控" };
-  if (t.stutter_now > 0)
-    return { color: C.bad, title: `${t.stutter_now} 組卡住`, sub: t.shortage ? "頻寬真的不夠：系統整組保住其他攤位，這幾組暫時降級" : "有攤位拿不到需要的頻寬" };
-  if (t.shortage) return { color: C.warn, title: "頻寬吃緊", sub: "系統正在取捨：不能等的先顧，下載讓路" };
-  return { color: C.ok, title: "全部順暢", sub: "每個攤位都拿到需要的頻寬" };
-});
+// 圖的座標（viewBox），左邊留給刻度文字
+const TW = 600, TH = 276, PL = 48, PR = 8, PT = 40, PB = 32, SPAN = 120;
+const PW = TW - PL - PR, PH = TH - PT - PB;
+const yMax = computed(() => cap.value * 1.1);
+const ys = v => PT + PH - (Math.min(v, yMax.value) / yMax.value) * PH;
 
-const kpis = computed(() => {
-  const t = tick.value, s = t?.stats;
-  return [
-    { label: "全場用量", value: t ? Math.round(t.used) : "—", unit: `/ ${cap.value} M`, bar: t ? t.used / cap.value : 0 },
-    { label: "不能等流量滿足率", value: s ? s.stream_ok.toFixed(1) : "—", unit: "%", bar: s ? s.stream_ok / 100 : 0 },
-    { label: "累計卡住", value: s ? s.stutter_s : "—", unit: "組‧秒" },
-    { label: "下載完成", value: s ? s.jobs_done : "—", unit: s ? `/ ${s.jobs_total} 個` : "" },
-  ];
-});
-
-// 最近 120 秒：不能等（藍）疊在下面，可以等（橘）疊在上面
-const TW = 320, TH = 96, SPAN = 120;
 const trend = computed(() => {
   const h = hist.value[1] || [];
   const end = Math.max(0, state.t), start = Math.max(0, end - SPAN + 1);
-  const xs = t => ((t - start) / (SPAN - 1)) * TW, ys = v => TH - (Math.min(v, cap.value) / cap.value) * TH;
-  const ptsIn = [], ptsAll = [];
+  const dx = PW / (SPAN - 1), xs = t => PL + PW - (end - t) * dx; // 最新一秒貼齊右側
+  const pin = [], pall = [];
   for (let t = start; t <= end; t++) {
     const r = h[t];
     if (!r) continue;
-    ptsIn.push([xs(t), ys(r[2])]);
-    ptsAll.push([xs(t), ys(r[3])]);
+    pin.push([xs(t), ys(r[2])]);
+    pall.push([xs(t), ys(r[3])]);
   }
-  if (ptsIn.length < 2) return null;
-  const line = p => p.map(([x, y], i) => `${i ? "L" : "M"}${x.toFixed(1)} ${y.toFixed(1)}`).join("");
-  const x0 = ptsIn[0][0], x1 = ptsIn[ptsIn.length - 1][0];
+  const onsets = mon.onsets.filter(t => t >= start && t <= end).map(t => ({ t, x: xs(t) }));
+  if (pin.length < 2) return { onsets, ok: false };
+  const f = ([x, y]) => `${x.toFixed(1)} ${y.toFixed(1)}`;
+  const base = ys(0), x0 = pin[0][0], x1 = pin[pin.length - 1][0];
   return {
-    inArea: `${line(ptsIn)}L${x1} ${TH}L${x0} ${TH}Z`,
-    elArea: `${line(ptsAll)}${[...ptsIn].reverse().map(([x, y]) => `L${x.toFixed(1)} ${y.toFixed(1)}`).join("")}Z`,
-    top: line(ptsAll),
+    ok: true, onsets,
+    inArea: `M${pin.map(f).join("L")}L${x1} ${base}L${x0} ${base}Z`,
+    elArea: `M${pall.map(f).join("L")}L${[...pin].reverse().map(f).join("L")}Z`,
   };
 });
 
-// 每筆決策一個固定的 id（同一秒可能有內容相同的紀錄）
-const ids = new WeakMap();
-let nextId = 0;
-const idOf = e => { if (!ids.has(e)) ids.set(e, ++nextId); return ids.get(e); };
-const feed = computed(() => events.value.filter(e => e.side === 1).slice(-40).reverse());
+// 每筆寫成「發生什麼 → 系統做了什麼」：文字裡有「→」或「：」就從那裡切開，沒有就用決策種類補上動作
+const feed = computed(() => events.value.filter(e => e.side === 1).slice(-4).reverse().map(e => {
+  const kd = KIND[e.kind] || KIND.learn;
+  let what = e.text, act = kd.act;
+  const cut = e.text.includes("→") ? "→" : e.text.includes("：") ? "：" : "";
+  if (cut) {
+    const i = e.text.indexOf(cut);
+    what = e.text.slice(0, i).trim();
+    act = e.text.slice(i + 1).trim() || act;
+  }
+  return { t: e.t, kd, what, act };
+}));
 </script>
 
 <template>
   <aside class="side">
-    <section class="card status" :style="{ '--c': status.color }" aria-live="polite">
-      <span class="beacon"></span>
-      <div>
-        <p class="st">{{ status.title }}</p>
-        <p class="sub">{{ status.sub }}</p>
-      </div>
-    </section>
-
-    <section class="kpis">
-      <div v-for="k in kpis" :key="k.label" class="card kpi">
-        <p class="lbl">{{ k.label }}</p>
-        <p class="val num"><b>{{ k.value }}</b> <span>{{ k.unit }}</span></p>
-        <div v-if="k.bar !== undefined" class="bar"><i :style="{ width: Math.min(100, k.bar * 100) + '%' }"></i></div>
-      </div>
-    </section>
-
-    <section class="card">
-      <h2>最近兩分鐘的用量</h2>
-      <svg :viewBox="`0 0 ${TW} ${TH}`" class="trend" role="img" aria-label="最近兩分鐘全場用量，藍色為不能等，橘色為可以等">
-        <line x1="0" y1="0.5" :x2="TW" y2="0.5" :stroke="C.dim" stroke-dasharray="3 4" />
-        <template v-if="trend">
-          <path :d="trend.inArea" :fill="C.in" fill-opacity="0.55" />
-          <path :d="trend.elArea" :fill="C.el" fill-opacity="0.45" />
-          <path :d="trend.top" fill="none" :stroke="C.ink" stroke-width="1.2" stroke-opacity="0.7" />
+    <section class="card trend">
+      <header>
+        <h2>最近 2 分鐘的用量</h2>
+        <p class="legend"><i class="sw in"></i>不能等 <i class="sw el"></i>可以等</p>
+      </header>
+      <svg :viewBox="`0 0 ${TW} ${TH}`" class="chart" :font-family="FONT" role="img"
+        aria-label="最近兩分鐘全場用量，藍色為不能等，橘色為可以等，虛線為 500 Mbps 上限">
+        <line v-for="v in [0, cap / 2, cap]" :key="v" :x1="PL" :x2="TW - PR" :y1="ys(v)" :y2="ys(v)"
+          :stroke="v === cap ? C.muted : C.grid" :stroke-dasharray="v === cap ? '6 6' : null" />
+        <text v-for="v in [0, cap / 2, cap]" :key="'t' + v" :x="PL - 8" :y="ys(v) + 5" text-anchor="end" :fill="C.muted" font-size="16"
+          style="font-variant-numeric:tabular-nums">{{ v }}</text>
+        <template v-if="trend.ok">
+          <path :d="trend.inArea" :fill="C.in" fill-opacity="0.85" />
+          <path :d="trend.elArea" :fill="C.el" fill-opacity="0.85" />
         </template>
+        <text :x="TW - PR" :y="ys(cap) - 8" text-anchor="end" :fill="C.muted" font-size="16">上限 {{ cap }} Mbps</text>
+        <g v-for="o in trend.onsets" :key="o.t">
+          <line :x1="o.x" :x2="o.x" :y1="26" :y2="PT + PH" :stroke="C.warn" stroke-width="2" stroke-dasharray="4 4" />
+          <text :x="Math.max(PL + 4, Math.min(o.x + 6, TW - 150))" :y="20" :fill="C.warn" font-size="16" font-weight="700">開始壅塞 {{ mmss(o.t) }}</text>
+        </g>
+        <text :x="PL" :y="TH - 6" :fill="C.muted" font-size="16">−2 分</text>
+        <text :x="TW - PR" :y="TH - 6" text-anchor="end" :fill="C.muted" font-size="16">現在</text>
       </svg>
-      <p class="axis"><span>−2 分</span><span>上限 {{ cap }} M</span><span>現在</span></p>
     </section>
 
-    <section class="card feedbox">
-      <h2>系統決策 <span class="live">即時</span></h2>
-      <TransitionGroup tag="ol" name="ev" class="feed">
-        <li v-for="e in feed" :key="idOf(e)">
-          <span class="time num">{{ mmss(e.t) }}</span>
-          <span class="kd" :style="{ color: (KIND[e.kind] || KIND.learn).color }">{{ (KIND[e.kind] || KIND.learn).label }}</span>
-          <span class="txt">{{ e.text }}</span>
-        </li>
-        <li v-if="!feed.length" key="none" class="none">還沒有決策紀錄</li>
-      </TransitionGroup>
+    <section class="card lower">
+      <BoothDetail v-if="mon.selected" :g="mon.selected" @back="mon.selected = ''" />
+      <template v-else>
+        <header><h2>系統決策</h2><p class="muted small">最新的在最上面</p></header>
+        <ol class="feed">
+          <li v-for="(e, i) in feed" :key="i">
+            <p class="meta"><span class="num">{{ mmss(e.t) }}</span><span class="kd" :style="{ color: e.kd.color }">{{ e.kd.label }}</span></p>
+            <p class="what">{{ e.what }}</p>
+            <p class="act">→ {{ e.act }}</p>
+          </li>
+          <li v-if="!feed.length" class="muted">還沒有決策紀錄</li>
+        </ol>
+      </template>
     </section>
   </aside>
 </template>
 
 <style scoped>
-.side{display:grid;gap:12px;align-content:start;min-height:0;grid-template-rows:auto auto auto minmax(0,1fr)}
-.card{background:rgba(16,23,34,.85);border:1px solid var(--line);border-radius:14px;padding:14px 16px;backdrop-filter:blur(6px)}
-h2{font-size:13px;font-weight:700;color:var(--muted);margin:0 0 8px;letter-spacing:.04em;display:flex;align-items:center;gap:8px}
-.status{display:flex;gap:14px;align-items:center;border-color:color-mix(in srgb,var(--c) 45%,var(--line));
-  background:linear-gradient(120deg,color-mix(in srgb,var(--c) 14%,transparent),rgba(16,23,34,.85) 60%)}
-.beacon{width:14px;height:14px;border-radius:50%;background:var(--c);flex:none;box-shadow:0 0 0 0 var(--c);animation:beacon 1.8s infinite}
-@keyframes beacon{0%{box-shadow:0 0 0 0 color-mix(in srgb,var(--c) 60%,transparent)}100%{box-shadow:0 0 0 12px transparent}}
-.st{margin:0;font-size:26px;font-weight:800;color:var(--c);line-height:1.15}
-.sub{margin:2px 0 0;font-size:13px;color:var(--muted)}
-.kpis{display:grid;grid-template-columns:1fr 1fr;gap:12px}
-.kpi{padding:12px 14px}
-.lbl{margin:0;font-size:12px;color:var(--muted)}
-.val{margin:2px 0 0;white-space:nowrap}.val b{font-size:26px;font-weight:800}.val span{font-size:12px;color:var(--muted)}
-.bar{height:4px;border-radius:2px;background:#1a2330;margin-top:8px;overflow:hidden}
-.bar i{display:block;height:100%;background:linear-gradient(90deg,var(--in),var(--sys));border-radius:2px;transition:width .6s}
-.trend{width:100%;height:96px;display:block}
-.axis{display:flex;justify-content:space-between;margin:4px 0 0;font-size:11px;color:var(--muted)}
-.live{font-size:11px;color:var(--sys);border:1px solid currentColor;border-radius:10px;padding:0 6px;letter-spacing:0}
-.feedbox{display:flex;flex-direction:column;min-height:160px}
-.feed{list-style:none;margin:0;padding:0;overflow:auto;flex:1;min-height:0;display:grid;gap:2px;align-content:start}
-.feed li{display:grid;grid-template-columns:44px 40px 1fr;gap:6px;font-size:13px;padding:6px 4px;border-bottom:1px solid #151d2a;align-items:baseline}
-.time{color:var(--muted);font-size:12px}
-.kd{font-weight:700;font-size:12px}
-.txt{line-height:1.4}
-.none{color:var(--muted);display:block!important}
-.ev-enter-active{transition:all .45s ease}
-.ev-enter-from{opacity:0;transform:translateX(16px);background:rgba(167,139,250,.18)}
+.side{display:grid;grid-template-rows:auto minmax(0,1fr);gap:16px;min-height:0}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:16px 24px;min-height:0}
+header{display:flex;justify-content:space-between;align-items:baseline;gap:16px;margin-bottom:8px}
+h2{margin:0;font-size:18px;font-weight:700}
+.legend{margin:0;font-size:16px;color:var(--muted);display:flex;align-items:center;gap:8px}
+.sw{display:inline-block;width:16px;height:16px;border-radius:4px}
+.sw.in{background:var(--in)}.sw.el{background:var(--el);margin-left:8px}
+.chart{width:100%;height:auto;display:block}
+.lower{display:flex;flex-direction:column;overflow:hidden}
+.small{font-size:16px;margin:0}
+.muted{color:var(--muted)}
+.feed{list-style:none;margin:0;padding:0;display:grid;gap:8px;align-content:start}
+.feed li{padding:8px 0 8px;border-top:1px solid var(--line)}
+.feed li:first-child{border-top:0}
+.feed p{margin:0}
+.meta{display:flex;gap:16px;color:var(--muted);font-size:16px}
+.kd{font-weight:700}
+.what{font-size:16px;color:var(--muted);line-height:1.4}
+.act{font-size:16px;font-weight:700;line-height:1.4}
 </style>

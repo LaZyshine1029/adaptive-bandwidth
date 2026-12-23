@@ -1,25 +1,40 @@
 <script setup>
-// 監控畫面：只看「我們的系統」怎麼即時分配。展示模式（全螢幕、藏控制列、播完自動重播）方便錄影；
-// 「匯出 SVG」把當下的拓撲存成向量檔，可以拿去 Figma / Illustrator / After Effects 做動畫。
-import { computed, onMounted, onBeforeUnmount, ref, watch } from "vue";
+// 監控畫面（1920×1080 一頁看完）：頂部狀態列、左側流向圖、右側趨勢與決策、底部細控制列。
+// 只看「我們的系統」（兩側跑同一種做法）。展示模式：全螢幕、藏控制列、播完自動重播，錄影用。
+import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { state, init, restart, togglePlay, setSpeed, seek } from "../composables/useSim.js";
 import { mmss } from "./colors.js";
-import Topology from "./Topology.vue";
+import { mon, curTick } from "./store.js";
+import Sankey from "./Sankey.vue";
 import SidePanel from "./SidePanel.vue";
-import BoothDetail from "./BoothDetail.vue";
 
-state.left = "evolve_adm"; // 監控只看我們的系統（兩側跑同一種做法）
+state.left = "evolve_adm";
 state.right = "evolve_adm";
 state.speed = 5;
 
-const selected = ref("");
 const presenting = ref(false);
-const nGroups = computed(() => new Set((state.meta?.devices || []).map(d => d.group)).size);
-const scenarios = computed(() => state.info?.scenarios || []);
+const tick = curTick;
+const cap = computed(() => state.meta?.venue_cap || 500);
+
+// 一句白話狀態。連不能等的流量都不夠（shortage）時要老實講有幾組卡住，不能說「已保住」
+const status = computed(() => {
+  const t = tick.value;
+  if (!t) return { lv: "ok", text: "等待資料" };
+  if (t.shortage && t.stutter_now > 0) return { lv: "bad", text: `連不能等的都不夠：保住大部分攤位，${t.stutter_now} 組暫時降級` };
+  if (mon.congested) return { lv: "warn", text: "頻寬不足，已優先保住不能等的流量" };
+  return { lv: "ok", text: "全部順暢" };
+});
+const kpis = computed(() => {
+  const t = tick.value, s = t?.stats;
+  return [
+    { label: "總用量", value: t ? Math.round(t.used) : "—", unit: `/ ${cap.value} Mbps` },
+    { label: "不能等流量滿足率", value: s ? s.stream_ok.toFixed(1) : "—", unit: "%" },
+    { label: "累計卡住", value: s ? s.stutter_s : "—", unit: "組‧秒" },
+  ];
+});
 
 onMounted(init);
-
-function pickScenario(k) { state.scenario = k; selected.value = ""; restart(); }
+function pickScenario(k) { state.scenario = k; mon.selected = ""; restart(); }
 
 async function present() {
   presenting.value = true;
@@ -33,18 +48,14 @@ function onKey(e) {
 }
 onMounted(() => { document.addEventListener("fullscreenchange", onFs); addEventListener("keydown", onKey); });
 onBeforeUnmount(() => { document.removeEventListener("fullscreenchange", onFs); removeEventListener("keydown", onKey); });
-
-// 展示模式播完自動從頭再播，錄影時不用守著
 watch(() => state.playing, p => { if (!p && presenting.value && state.t >= state.T - 1) restart(); });
 
 function exportSvg() {
-  const svg = document.querySelector("svg.topo");
+  const svg = document.querySelector("svg.sankey");
   if (!svg) return;
   const copy = svg.cloneNode(true);
-  copy.setAttribute("xmlns", "http://www.w3.org/2000/svg");
-  copy.setAttribute("width", "1100");
-  copy.setAttribute("height", "700");
-  copy.querySelectorAll(".pulse,.flash").forEach(n => n.remove()); // 動畫用的暫態圖形不匯出
+  copy.setAttribute("width", "1200");
+  copy.setAttribute("height", "860");
   const blob = new Blob([new XMLSerializer().serializeToString(copy)], { type: "image/svg+xml" });
   const a = Object.assign(document.createElement("a"), {
     href: URL.createObjectURL(blob), download: `abw-${state.scenario}-${mmss(state.t).replace(":", "m")}s.svg`,
@@ -58,30 +69,20 @@ function exportSvg() {
   <div class="app" :class="{ presenting }">
     <header class="top">
       <div class="brand">
-        <svg viewBox="0 0 32 32" class="logo" aria-hidden="true">
-          <circle cx="16" cy="16" r="5" fill="#a78bfa" />
-          <circle cx="16" cy="16" r="10" fill="none" stroke="#3b9eff" stroke-width="2.2" stroke-dasharray="20 43" transform="rotate(-60 16 16)" />
-          <circle cx="16" cy="16" r="14.5" fill="none" stroke="#ff8a3d" stroke-width="2.2" stroke-dasharray="16 75" transform="rotate(40 16 16)" />
-        </svg>
-        <div>
-          <h1>ABW 智慧頻寬監控</h1>
-          <p>展覽館 · {{ nGroups || "—" }} 個攤位 · 共用 {{ state.meta?.venue_cap || 500 }} Mbps</p>
-        </div>
+        <h1>ABW 頻寬監控</h1>
+        <p>展覽館共用 {{ cap }} Mbps</p>
       </div>
-      <div class="meta">
-        <span class="livepill" :class="{ on: state.playing }"><i></i>{{ state.playing ? "LIVE" : "暫停" }}</span>
-        <span class="clock num">{{ mmss(state.t + 1) }}</span>
-      </div>
+      <p class="status" :class="status.lv" aria-live="polite"><i></i>{{ status.text }}</p>
+      <dl class="kpis">
+        <div v-for="k in kpis" :key="k.label"><dt>{{ k.label }}</dt><dd class="num"><b>{{ k.value }}</b> {{ k.unit }}</dd></div>
+      </dl>
+      <p class="clock num" aria-label="模擬時間">{{ mmss(state.t + 1) }}</p>
     </header>
 
     <p v-if="state.error" class="err">{{ state.error }}</p>
 
     <main class="stage">
-      <div class="map">
-        <Topology :selected="selected" @select="g => (selected = selected === g ? '' : g)" />
-        <BoothDetail v-if="selected" :g="selected" @close="selected = ''" />
-        <p v-else class="hint">點一個攤位，看裡面每台設備</p>
-      </div>
+      <section class="map"><Sankey /></section>
       <SidePanel />
     </main>
 
@@ -95,51 +96,49 @@ function exportSvg() {
         <button v-for="v in [1, 5, 20]" :key="v" :aria-pressed="state.speed === v" @click="setSpeed(v)">{{ v }}×</button>
       </div>
       <select :value="state.scenario" aria-label="情境" @change="e => pickScenario(e.target.value)">
-        <option v-for="s in scenarios" :key="s.key" :value="s.key">{{ s.short }}</option>
+        <option v-for="s in state.info?.scenarios || []" :key="s.key" :value="s.key">{{ s.short }}</option>
       </select>
-      <button @click="exportSvg" title="把當下的拓撲存成 SVG 向量檔">匯出 SVG</button>
-      <button class="pri" @click="present" title="全螢幕、藏控制列、播完自動重播；按 Esc 離開">展示模式</button>
+      <button @click="exportSvg" title="把當下的流向圖存成 SVG 向量檔">匯出 SVG</button>
+      <button @click="present" title="全螢幕、藏控制列、播完自動重播；按 Esc 離開">展示模式</button>
       <a href="/" class="link">方法比較 →</a>
     </footer>
   </div>
 </template>
 
 <style scoped>
-.app{height:100vh;display:grid;grid-template-rows:auto auto minmax(0,1fr) auto;gap:0}
-.top{display:flex;justify-content:space-between;align-items:center;padding:14px 24px 6px}
-.brand{display:flex;gap:12px;align-items:center}
-.logo{width:40px;height:40px}
-h1{margin:0;font-size:22px;font-weight:800;letter-spacing:.02em}
-.brand p{margin:0;font-size:13px;color:var(--muted)}
-.meta{display:flex;gap:14px;align-items:center}
-.livepill{display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:800;letter-spacing:.08em;color:var(--muted);
-  border:1px solid var(--line);border-radius:20px;padding:3px 10px}
-.livepill i{width:8px;height:8px;border-radius:50%;background:var(--muted)}
-.livepill.on{color:var(--bad);border-color:color-mix(in srgb,var(--bad) 40%,var(--line))}
-.livepill.on i{background:var(--bad);animation:blink 1.2s infinite}
-@keyframes blink{50%{opacity:.25}}
-.clock{font-size:26px;font-weight:800}
-.err{margin:0 24px;color:var(--bad)}
-.stage{display:grid;grid-template-columns:minmax(0,1fr) 380px;gap:16px;padding:6px 24px 12px;min-height:0}
-.map{position:relative;min-height:0;display:grid;place-items:center;border:1px solid var(--line);border-radius:18px;overflow:hidden;background:#0a0e16}
-.map :deep(svg.topo){max-height:100%}
-.hint{position:absolute;left:18px;bottom:12px;margin:0;font-size:12px;color:var(--muted)}
-.ctl{display:flex;gap:12px;align-items:center;padding:10px 24px 14px;flex-wrap:wrap;border-top:1px solid var(--line);background:rgba(10,14,22,.8)}
-.play{width:44px;height:44px;border-radius:50%;padding:0;display:grid;place-items:center;background:var(--sys);border-color:var(--sys)}
-.play svg{width:20px;height:20px;fill:#0a0e16}
-.t{color:var(--muted);font-size:13px;white-space:nowrap}
-input[type=range]{flex:1 1 200px;accent-color:var(--sys)}
+.app{height:100vh;display:grid;grid-template-rows:auto auto minmax(0,1fr) auto;overflow:hidden}
+.top{display:grid;grid-template-columns:auto minmax(0,1fr) auto auto;gap:32px;align-items:center;
+  padding:16px 24px;border-bottom:1px solid var(--line)}
+h1{margin:0;font-size:24px;font-weight:700}
+.brand p{margin:0;font-size:16px;color:var(--muted)}
+.status{margin:0;font-size:28px;font-weight:700;display:flex;align-items:center;gap:16px;justify-content:center;text-align:center}
+.status i{width:16px;height:16px;border-radius:50%;background:var(--muted);flex:none}
+.status.warn i{background:var(--warn)}.status.bad i{background:var(--bad)}
+.kpis{display:flex;gap:32px;margin:0}
+.kpis dt{font-size:16px;color:var(--muted)}
+.kpis dd{margin:0;font-size:16px;color:var(--muted);white-space:nowrap}
+.kpis b{font-size:36px;font-weight:700;color:var(--ink);line-height:1.1}
+.clock{margin:0;font-size:36px;font-weight:700;padding-left:32px;border-left:1px solid var(--line)}
+.err{margin:8px 24px 0;color:var(--bad)}
+.stage{display:grid;grid-template-columns:minmax(0,65fr) minmax(0,35fr);gap:16px;padding:16px 24px;min-height:0}
+.map{background:var(--bg);border:1px solid var(--line);border-radius:8px;min-height:0;overflow:hidden;display:grid}
+.ctl{display:flex;gap:16px;align-items:center;padding:8px 24px 16px;flex-wrap:wrap}
+.play{width:40px;height:40px;border-radius:50%;padding:0;display:grid;place-items:center;background:var(--ink);border-color:var(--ink)}
+.play svg{width:16px;height:16px;fill:var(--bg)}
+.t{color:var(--muted);white-space:nowrap}
+input[type=range]{flex:1 1 240px;accent-color:var(--muted)}
 .seg{display:flex}
 .seg button{border-radius:0;margin-left:-1px}
 .seg button:first-child{border-radius:8px 0 0 8px;margin-left:0}.seg button:last-child{border-radius:0 8px 8px 0}
-.seg button[aria-pressed=true]{background:var(--ink);color:#0a0e16;border-color:var(--ink)}
-.pri{background:color-mix(in srgb,var(--sys) 20%,#141c29);border-color:var(--sys);font-weight:700}
-.link{color:var(--muted);font-size:14px;text-decoration:none;margin-left:auto}
+.seg button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.link{color:var(--muted);text-decoration:none;margin-left:auto}
 .link:hover{color:var(--ink)}
-.presenting .ctl,.presenting .hint{display:none}
+.presenting .ctl{display:none}
 .presenting{grid-template-rows:auto auto minmax(0,1fr)}
-@media(max-width:1100px){
-  .app{height:auto}
+@media(max-width:1400px){
+  .app{height:auto;overflow:visible}
+  .top{grid-template-columns:1fr;gap:8px}
+  .status{justify-content:flex-start;text-align:left}
   .stage{grid-template-columns:minmax(0,1fr)}
 }
 </style>

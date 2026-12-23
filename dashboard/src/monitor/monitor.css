@@ -1,5 +1,8 @@
-:root{--bg:#0a0e16;--panel:#101722;--line:#1e2836;--ink:#e8edf5;--muted:#8b97a9;
-  --in:#3b9eff;--el:#ff8a3d;--ok:#34d399;--bad:#ff4d5e;--warn:#fbbf24;--sys:#a78bfa}
-body{background:radial-gradient(1200px 700px at 40% 45%,#111a29 0%,var(--bg) 70%) fixed;color:var(--ink)}
-button,select{background:#141c29;border-color:var(--line)}
-button:hover{border-color:#334155}
+:root{--bg:#0E1116;--panel:#161B22;--line:#262C36;--ink:#E6EAF0;--muted:#8B95A5;
+  --in:#4C9AFF;--el:#F2994A;--warn:#F5C542;--bad:#F0524F;
+  --font:"Noto Sans TC","PingFang TC","Microsoft JhengHei",system-ui,sans-serif}
+body{background:var(--bg);color:var(--ink);font:16px/1.5 var(--font)}
+button,select{font-size:16px;background:var(--panel);border-color:var(--line);color:var(--ink);border-radius:8px}
+button:hover,select:hover{border-color:#3A4250}
+button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+.num{font-variant-numeric:tabular-nums}

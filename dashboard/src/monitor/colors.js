@@ -1,29 +1,29 @@
-// SVG 直接寫死顏色值（不用 CSS 變數），匯出的 SVG 在 Figma / Illustrator / AE 裡顏色才會正確
+// 監控畫面的配色（參考 UniFi Network / Grafana 深色主題）。SVG 直接寫死顏色值，匯出的 SVG 顏色才正確。
+// 顏色只有一種意思：藍 = 不能等、橘 = 可以等、黃 = 被限速、紅 = 卡住；正常用灰色。
 export const C = {
-  bg: "#0a0e16", panel: "#101722", line: "#1e2836", track: "#1a2330",
-  ink: "#e8edf5", muted: "#8b97a9", dim: "#465266",
-  in: "#3b9eff",   // 不能等（直播、串流、控制）
-  el: "#ff8a3d",   // 可以等（下載、更新）
-  ok: "#34d399", bad: "#ff4d5e", warn: "#fbbf24", def: "#6b7280",
-  sys: "#a78bfa",  // 系統的決策
+  bg: "#0E1116", panel: "#161B22", line: "#262C36", grid: "#1E242D", idle: "#2A313C",
+  ink: "#E6EAF0", muted: "#8B95A5",
+  in: "#4C9AFF", el: "#F2994A", warn: "#F5C542", bad: "#F0524F",
 };
 export const FONT = '"Noto Sans TC","PingFang TC","Microsoft JhengHei",system-ui,sans-serif';
 
+// 攤位狀態（groupState 的 cls）
 export const STATUS = {
-  ok: { color: C.ok, label: "順暢" },
-  wait: { color: C.warn, label: "下載排隊" },
+  ok: { color: C.muted, label: "正常" },
+  wait: { color: C.warn, label: "被限速" },
   bad: { color: C.bad, label: "卡住" },
-  def: { color: C.def, label: "暫時降級" },
+  def: { color: C.bad, label: "暫時降級" },
 };
 
+// 決策種類：只有卡住、降級用紅，取捨用黃，其他用灰（藍橘保留給流量類型）
 export const KIND = {
-  raise: { color: C.in, label: "調高" },
-  release: { color: C.muted, label: "釋出" },
-  short: { color: C.warn, label: "取捨" },
-  defer: { color: C.def, label: "降級" },
-  ok: { color: C.ok, label: "保住" },
-  bad: { color: C.bad, label: "卡住" },
-  learn: { color: C.sys, label: "經驗" },
+  raise: { color: C.muted, label: "調高", act: "調高保證值" },
+  release: { color: C.muted, label: "釋出", act: "把多的頻寬還給大家" },
+  short: { color: C.warn, label: "取捨", act: "開始取捨" },
+  defer: { color: C.bad, label: "降級", act: "整組暫時降級" },
+  ok: { color: C.muted, label: "恢復", act: "恢復正常分配" },
+  bad: { color: C.bad, label: "卡住", act: "已標記卡住" },
+  learn: { color: C.muted, label: "經驗", act: "依經驗設定優先順序" },
 };
 
 export const mmss = t => {
