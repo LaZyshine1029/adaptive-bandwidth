@@ -1,0 +1,5 @@
+:root{--bg:#0a0e16;--panel:#101722;--line:#1e2836;--ink:#e8edf5;--muted:#8b97a9;
+  --in:#3b9eff;--el:#ff8a3d;--ok:#34d399;--bad:#ff4d5e;--warn:#fbbf24;--sys:#a78bfa}
+body{background:radial-gradient(1200px 700px at 40% 45%,#111a29 0%,var(--bg) 70%) fixed;color:var(--ink)}
+button,select{background:#141c29;border-color:var(--line)}
+button:hover{border-color:#334155}

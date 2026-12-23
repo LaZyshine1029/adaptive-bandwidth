@@ -15,6 +15,7 @@ function pickScenario(k) { state.scenario = k; restart(); }
         <button v-for="s in state.info.scenarios" :key="s.key" role="tab"
           :aria-selected="s.key === state.scenario" @click="pickScenario(s.key)">{{ s.short }}</button>
       </div>
+      <a class="tomon" href="/monitor.html">監控畫面 →</a>
       <button class="rules" @click="state.showSettings = true">規則設定<span v-if="changedCount()" class="badge">已改 {{ changedCount() }} 項</span></button>
       <div class="cmp">
         <label><i class="dot base"></i>
@@ -52,6 +53,7 @@ h1{font-size:clamp(22px,3vw,30px);line-height:1.1;font-weight:800;font-stretch:1
 .seg button{border-radius:0;margin-left:-1px;font-weight:600}
 .seg button:first-child{border-radius:8px 0 0 8px;margin-left:0}.seg button:last-child{border-radius:0 8px 8px 0}
 .seg button[aria-selected=true],.seg button[aria-pressed=true]{background:var(--ink);color:var(--panel);border-color:var(--ink)}
+.tomon{font-weight:700;color:var(--ours);text-decoration:none}
 .rules{font-weight:700;display:inline-flex;align-items:center;gap:8px}
 .badge{font-size:12px;background:var(--accent);color:#fff;border-radius:10px;padding:0 8px}
 .cmp{display:flex;align-items:center;gap:8px;flex-wrap:wrap}

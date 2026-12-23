@@ -50,6 +50,9 @@
   目前的 Vue dashboard：一句話結論、KPI 卡（兩種做法並列，較好的加粗）、每秒卡住組數折線、經驗庫敏感度、
   兩張頻寬用途堆疊面積圖、各組比較表（點開看設備）、可依做法與類型篩選的決策紀錄。用白話，不用術語。
   兩種做法的代表色：現成做法灰、我們的系統紫；流量：不能等藍、可以等橘。決策事件有 kind（learn/raise/release/short/defer/ok/bad）。
+- **監控畫面 `monitor.html`**（2026-12-24，使用者要「監控的可視覺化」，之後拿來做向量動畫宣傳影片）：Vite 多頁面（`dashboard/src/monitor/`），
+  兩側都跑 `evolve_adm`、只顯示一側。深色 NOC 風格；拓撲全用 SVG 屬性 / inline style 上色（顏色在 `monitor/colors.js`，不用 CSS 變數），
+  所以「匯出 SVG」的檔案在設計軟體裡顏色正確。流動動畫用 rAF 推 stroke-dashoffset；脈衝、閃光是 CSS 動畫，匯出時移除。
 - Go 的亂數和 Python 不同，demo 的數字不會和 Python 表格一模一樣，但結論一致（`TestConclusionsHold`）。
 - WSL 裡 Vite 要 `server.host: true`，否則 Windows 瀏覽器連不到 5173（只聽 127.0.0.1）。
 - 截圖檢查：npx 快取裡有 Playwright；中文字型用 `/mnt/c/Windows/Fonts`（FONTCONFIG_FILE 指過去）。
