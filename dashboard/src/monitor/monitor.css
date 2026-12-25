@@ -1,8 +1,16 @@
-:root{--bg:#0E1116;--panel:#161B22;--line:#262C36;--ink:#E6EAF0;--muted:#8B95A5;
+:root{--bg:#0E1116;--panel:#161B22;--line:#262C36;--frame:#323A47;--grid:#1F2630;--ink:#E6EAF0;--muted:#8B95A5;
   --in:#4C9AFF;--el:#F2994A;--warn:#F5C542;--bad:#F0524F;
-  --font:"Noto Sans TC","PingFang TC","Microsoft JhengHei",system-ui,sans-serif}
+  --font:"Cascadia Mono","JetBrains Mono",Consolas,"Noto Sans TC","Microsoft JhengHei",monospace}
 body{background:var(--bg);color:var(--ink);font:16px/1.5 var(--font)}
-button,select{font-size:16px;background:var(--panel);border-color:var(--line);color:var(--ink);border-radius:8px}
-button:hover,select:hover{border-color:#3A4250}
+button,select{font:16px var(--font);background:var(--bg);border:1px solid var(--frame);color:var(--ink);border-radius:8px;padding:4px 12px}
+button:hover,select:hover{border-color:var(--muted)}
 button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
 .num{font-variant-numeric:tabular-nums}
+
+/* btop 風格的框：細框線、標題嵌在上框線上，前面加編號 */
+.box{position:relative;border:1px solid var(--frame);border-radius:8px;padding:24px 16px 16px;min-height:0}
+.box>.bt{position:absolute;top:-13px;left:16px;margin:0;padding:0 8px;background:var(--bg);
+  font-size:16px;line-height:24px;font-weight:700;color:var(--ink);display:flex;gap:8px}
+.box>.bt .bn{color:var(--muted);font-weight:400}
+.box>.br{position:absolute;top:-13px;right:16px;margin:0;padding:0 8px;background:var(--bg);
+  font-size:16px;line-height:24px;color:var(--muted);display:flex;gap:8px;align-items:center}

@@ -1,11 +1,12 @@
 <script setup>
-// 監控畫面（1920×1080 一頁看完）：頂部狀態列、左側流向圖、右側趨勢與決策、底部細控制列。
+// 監控畫面（1920×1080 一頁看完，btop 風格）：頂部狀態列、左側全場頻寬條與各攤位長條、右側趨勢與決策、底部細控制列。
 // 只看「我們的系統」（兩側跑同一種做法）。展示模式：全螢幕、藏控制列、播完自動重播，錄影用。
 import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { state, init, restart, togglePlay, setSpeed, seek } from "../composables/useSim.js";
 import { mmss } from "./colors.js";
 import { mon, curTick } from "./store.js";
-import Sankey from "./Sankey.vue";
+import Capacity from "./Capacity.vue";
+import Bars from "./Bars.vue";
 import SidePanel from "./SidePanel.vue";
 
 state.left = "evolve_adm";
@@ -50,12 +51,26 @@ onMounted(() => { document.addEventListener("fullscreenchange", onFs); addEventL
 onBeforeUnmount(() => { document.removeEventListener("fullscreenchange", onFs); removeEventListener("keydown", onKey); });
 watch(() => state.playing, p => { if (!p && presenting.value && state.t >= state.T - 1) restart(); });
 
+// 匯出：把全場頻寬條和攤位長條疊成一張 SVG（各自的 viewBox 是 1160×112、1160×696）
 function exportSvg() {
-  const svg = document.querySelector("svg.sankey");
-  if (!svg) return;
-  const copy = svg.cloneNode(true);
-  copy.setAttribute("width", "1200");
-  copy.setAttribute("height", "860");
+  const a1 = document.querySelector("svg.cap"), a2 = document.querySelector("svg.bars");
+  if (!a1 || !a2) return;
+  const NS = "http://www.w3.org/2000/svg", GAP = 24, h1 = 112, h2 = 696;
+  const copy = document.createElementNS(NS, "svg");
+  copy.setAttribute("xmlns", NS);
+  copy.setAttribute("viewBox", `0 0 1160 ${h1 + GAP + h2}`);
+  copy.setAttribute("width", "1160");
+  copy.setAttribute("height", String(h1 + GAP + h2));
+  const bg = document.createElementNS(NS, "rect");
+  Object.entries({ width: 1160, height: h1 + GAP + h2, fill: "#0E1116" }).forEach(([k, v]) => bg.setAttribute(k, v));
+  copy.append(bg);
+  [[a1, 0], [a2, h1 + GAP]].forEach(([el, y]) => {
+    const g = document.createElementNS(NS, "g");
+    g.setAttribute("transform", `translate(0 ${y})`);
+    g.setAttribute("font-family", el.getAttribute("font-family"));
+    g.innerHTML = el.innerHTML;
+    copy.append(g);
+  });
   const blob = new Blob([new XMLSerializer().serializeToString(copy)], { type: "image/svg+xml" });
   const a = Object.assign(document.createElement("a"), {
     href: URL.createObjectURL(blob), download: `abw-${state.scenario}-${mmss(state.t).replace(":", "m")}s.svg`,
@@ -82,7 +97,11 @@ function exportSvg() {
     <p v-if="state.error" class="err">{{ state.error }}</p>
 
     <main class="stage">
-      <section class="map"><Sankey /></section>
+      <div class="left">
+        <section class="box"><h2 class="bt"><span class="bn">1</span>全場頻寬</h2><Capacity /></section>
+        <section class="box booths"><h2 class="bt"><span class="bn">2</span>各攤位</h2>
+          <p class="br">點攤位看設備</p><Bars /></section>
+      </div>
       <SidePanel />
     </main>
 
@@ -98,7 +117,7 @@ function exportSvg() {
       <select :value="state.scenario" aria-label="情境" @change="e => pickScenario(e.target.value)">
         <option v-for="s in state.info?.scenarios || []" :key="s.key" :value="s.key">{{ s.short }}</option>
       </select>
-      <button @click="exportSvg" title="把當下的流向圖存成 SVG 向量檔">匯出 SVG</button>
+      <button @click="exportSvg" title="把當下的頻寬條與攤位長條存成 SVG 向量檔">匯出 SVG</button>
       <button @click="present" title="全螢幕、藏控制列、播完自動重播；按 Esc 離開">展示模式</button>
       <a href="/" class="link">方法比較 →</a>
     </footer>
@@ -106,9 +125,9 @@ function exportSvg() {
 </template>
 
 <style scoped>
-.app{height:100vh;display:grid;grid-template-rows:auto auto minmax(0,1fr) auto;overflow:hidden}
+.app{height:100vh;display:grid;grid-template-rows:auto auto minmax(0,1fr) 64px;overflow:hidden}
 .top{display:grid;grid-template-columns:auto minmax(0,1fr) auto auto;gap:32px;align-items:center;
-  padding:16px 24px;border-bottom:1px solid var(--line)}
+  margin:16px 24px 0;padding:8px 24px;border:1px solid var(--frame);border-radius:8px}
 h1{margin:0;font-size:24px;font-weight:700}
 .brand p{margin:0;font-size:16px;color:var(--muted)}
 .status{margin:0;font-size:28px;font-weight:700;display:flex;align-items:center;gap:16px;justify-content:center;text-align:center}
@@ -120,10 +139,11 @@ h1{margin:0;font-size:24px;font-weight:700}
 .kpis b{font-size:36px;font-weight:700;color:var(--ink);line-height:1.1}
 .clock{margin:0;font-size:36px;font-weight:700;padding-left:32px;border-left:1px solid var(--line)}
 .err{margin:8px 24px 0;color:var(--bad)}
-.stage{display:grid;grid-template-columns:minmax(0,65fr) minmax(0,35fr);gap:16px;padding:16px 24px;min-height:0}
-.map{background:var(--bg);border:1px solid var(--line);border-radius:8px;min-height:0;overflow:hidden;display:grid}
+.stage{display:grid;grid-template-columns:minmax(0,65fr) minmax(0,35fr);gap:24px;padding:24px 24px 8px;min-height:0}
+.left{display:grid;grid-template-rows:auto minmax(0,1fr);gap:24px;min-height:0}
+.booths{display:grid;grid-template-rows:minmax(0,1fr);min-height:0;padding-top:16px}
 .ctl{display:flex;gap:16px;align-items:center;padding:8px 24px 16px;flex-wrap:wrap}
-.play{width:40px;height:40px;border-radius:50%;padding:0;display:grid;place-items:center;background:var(--ink);border-color:var(--ink)}
+.play{width:40px;height:40px;padding:0;display:grid;place-items:center;background:var(--ink);border-color:var(--ink)}
 .play svg{width:16px;height:16px;fill:var(--bg)}
 .t{color:var(--muted);white-space:nowrap}
 input[type=range]{flex:1 1 240px;accent-color:var(--muted)}

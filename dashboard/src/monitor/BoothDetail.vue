@@ -71,10 +71,13 @@ li{border-top:1px solid var(--line);padding-top:8px}
 .tag{font-size:16px;font-weight:400;border-radius:8px;padding:0 8px;border:1px solid}
 .tag.pri{color:var(--in)}.tag.can{color:var(--el)}
 .dst{margin-left:auto}
-.track{position:relative;height:8px;border-radius:4px;background:#2A313C;margin:8px 0}
-.got{position:absolute;left:0;top:0;bottom:0;border-radius:4px;transition:width .4s,left .4s}
+/* 分格長條（btop 風格）：用遮罩切出 2 Mbps 一格 */
+.track{position:relative;height:16px;background:var(--grid);margin:8px 0;
+  -webkit-mask:repeating-linear-gradient(90deg,#000 0 calc(2% - 3px),transparent calc(2% - 3px) 2%);
+  mask:repeating-linear-gradient(90deg,#000 0 calc(2% - 3px),transparent calc(2% - 3px) 2%)}
+.got{position:absolute;left:0;top:0;bottom:0;transition:width .4s,left .4s}
 .got.in{background:var(--in)}.got.el{background:var(--el)}
-.mk{position:absolute;top:-4px;bottom:-4px;width:2px;background:var(--ink);transition:left .4s}
+.mk{position:absolute;top:0;bottom:0;width:3px;background:var(--ink);transition:left .4s}
 .nums{display:grid;grid-template-columns:repeat(3,1fr);margin:0;gap:8px}
 .nums div{display:flex;gap:8px;align-items:baseline}
 dt{color:var(--muted);font-size:16px}dd{margin:0;font-size:20px;font-weight:700}
